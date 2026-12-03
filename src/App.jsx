@@ -433,55 +433,16 @@ export default function App() {
     setSelectedFinanceMembers([]);
   }
 
-  // KULINGANISHA TAARIFA ILI KUPUNGUZA MARUDIO
-  function normalizeMemberValue(value) {
-    return String(value || "")
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, " ");
+  // KUTAMBUA ID YA MSHIRIKA KUTOKA FINANCE
+  function getFinanceMemberId(member) {
+    if (member?.id === null || member?.id === undefined) {
+      return null;
+    }
+
+    return String(member.id).trim() || null;
   }
 
-  function normalizePhone(value) {
-    return String(value || "").replace(/\D/g, "");
-  }
-
-  function isAlreadyInChurch(financeMember, churchMembers) {
-    const financeName = normalizeMemberValue(financeMember.full_name);
-    const financePhone = normalizePhone(financeMember.phone);
-    const financeBirth = financeMember.date_of_birth || "";
-
-    return churchMembers.some(churchMember => {
-      const churchName = normalizeMemberValue(churchMember.full_name);
-      const churchPhone = normalizePhone(churchMember.phone);
-      const churchBirth = churchMember.date_of_birth || "";
-
-      if (!financeName || financeName !== churchName) {
-        return false;
-      }
-
-      // Jina na simu vikilingana.
-      if (
-        financePhone &&
-        churchPhone &&
-        financePhone === churchPhone
-      ) {
-        return true;
-      }
-
-      // Jina na tarehe ya kuzaliwa vikilingana.
-      if (
-        financeBirth &&
-        churchBirth &&
-        financeBirth === churchBirth
-      ) {
-        return true;
-      }
-
-      return false;
-    });
-  }
-
-  // KUINGIZA WASHIRIKA WALIOCHAGULIWA CHURCH MANAGEMENT
+  // KUSASISHA ORODHA YA MWISHO KUTOKA FINANCE
   async function importFinanceMembers() {
     if (!pastor && !secretary) {
       alert("Huna ruhusa ya kuingiza washirika kutoka mfumo wa fedha.");
@@ -499,105 +460,129 @@ export default function App() {
       return;
     }
 
+    const invalid = selected.filter(member =>
+      !getFinanceMemberId(member) ||
+      !member.full_name ||
+      !String(member.full_name).trim()
+    );
+
+    if (invalid.length > 0) {
+      alert(
+        "Kuna washirika " + invalid.length +
+        " wasio na ID au jina kamili. Rekebisha taarifa hizo kwenye Finance kwanza."
+      );
+      return;
+    }
+
     const confirmed = window.confirm(
-      "Una uhakika unataka kuingiza washirika " +
+      "Unataka kuhifadhi orodha hii ya mwisho ya washirika " +
       selected.length +
-      " kutoka Finance kwenda Church Management?"
+      " kutoka Finance?\n\n" +
+      "Taarifa za waliopo zitasasishwa kwa kutumia ID zao.\n" +
+      "Washirika wa zamani wa Finance ambao hawapo kwenye orodha hii watazimwa.\n" +
+      "Washirika walioandikishwa moja kwa moja Church Management hawataguswa.\n\n" +
+      "Historia ya mahudhurio na idara haitafutwa."
     );
 
     if (!confirmed) return;
 
     setFinanceImporting(true);
-    setFinanceMessage("Inakagua washirika waliopo...");
+    setFinanceMessage("Inasasisha orodha ya washirika...");
 
     try {
-      const { data: existingMembers, error: readError } = await supabase
-        .from("members")
-        .select("id, full_name, phone, date_of_birth");
+      const { data: existingFinanceMembers, error: readError } =
+        await supabase
+          .from("members")
+          .select("id, finance_member_id")
+          .not("finance_member_id", "is", null);
 
       if (readError) {
-        throw new Error("Imeshindwa kusoma washirika waliopo: " + readError.message);
-      }
-
-      const churchMembers = existingMembers || [];
-      const newMembers = [];
-      let skipped = 0;
-
-      selected.forEach(source => {
-        if (!source.full_name || !String(source.full_name).trim()) {
-          skipped++;
-          return;
-        }
-
-        if (isAlreadyInChurch(source, churchMembers)) {
-          skipped++;
-          return;
-        }
-
-        // Namba ya Finance haihamishwi kwenye Church Management.
-        newMembers.push({
-          full_name: String(source.full_name).trim(),
-          member_number: null,
-          phone: source.phone || null,
-          gender: source.gender || null,
-          date_of_birth: source.date_of_birth || null,
-          residence: source.residence || null,
-          marital_status: source.marital_status || null,
-          church_service: source.church_service || null,
-          joined_on: source.joined_on || today,
-          position: source.position || null,
-          is_active: source.is_active !== false
-        });
-
-        // Kuzuia kurudia jina lilelile ndani ya kundi hili.
-        churchMembers.push({
-          full_name: source.full_name,
-          phone: source.phone || null,
-          date_of_birth: source.date_of_birth || null
-        });
-      });
-
-      if (!newMembers.length) {
-        setFinanceMessage(
-          "Hakuna mshirika mpya wa kuingiza. Waliochaguliwa " +
-          skipped + " tayari wapo au hawana jina kamili."
-        );
-        alert(
-          "Hakuna mshirika mpya aliyeingizwa.\n" +
-          "Waliorukwa: " + skipped
-        );
-        return;
-      }
-
-      const { error: insertError } = await supabase
-        .from("members")
-        .insert(newMembers);
-
-      if (insertError) {
         throw new Error(
-          "Imeshindwa kuingiza washirika. Hakuna uhakika kuwa wamehifadhiwa. " +
-          insertError.message
+          "Imeshindwa kusoma washirika waliounganishwa na Finance: " +
+          readError.message
         );
+      }
+
+      const finalFinanceIds = selected.map(member =>
+        getFinanceMemberId(member)
+      );
+
+      const records = selected.map(source => ({
+        finance_member_id: getFinanceMemberId(source),
+        full_name: String(source.full_name).trim(),
+        phone: source.phone || null,
+        gender: source.gender || null,
+        date_of_birth: source.date_of_birth || null,
+        residence: source.residence || null,
+        marital_status: source.marital_status || null,
+        church_service: source.church_service || null,
+        joined_on: source.joined_on || today,
+        position: source.position || null,
+        is_active: source.is_active !== false
+      }));
+
+      const { error: upsertError } = await supabase
+        .from("members")
+        .upsert(records, {
+          onConflict: "finance_member_id"
+        });
+
+      if (upsertError) {
+        throw new Error(
+          "Imeshindwa kusasisha washirika: " +
+          upsertError.message
+        );
+      }
+
+      const oldFinanceIds = (existingFinanceMembers || [])
+        .map(member => member.finance_member_id)
+        .filter(id => id !== null && id !== undefined);
+
+      const idsToDeactivate = oldFinanceIds.filter(id =>
+        !finalFinanceIds.includes(String(id))
+      );
+
+      if (idsToDeactivate.length > 0) {
+        const { error: deactivateError } = await supabase
+          .from("members")
+          .update({ is_active: false })
+          .in("finance_member_id", idsToDeactivate);
+
+        if (deactivateError) {
+          throw new Error(
+            "Washirika wamesasishwa lakini baadhi ya washirika wa zamani " +
+            "hawakuweza kuzimwa: " + deactivateError.message
+          );
+        }
       }
 
       setFinanceMessage(
-        "Imekamilika. Waliingizwa: " + newMembers.length +
-        ". Waliorukwa: " + skipped + "."
+        "Orodha imesasishwa kikamilifu. " +
+        "Waliohifadhiwa: " + records.length +
+        ". Waliozimwa kwa kutokuwepo kwenye orodha mpya: " +
+        idsToDeactivate.length + "."
       );
 
       setSelectedFinanceMembers([]);
+
       await loadData();
 
       alert(
-        "Uingizaji umekamilika.\n" +
-        "Washirika wapya walioingizwa: " + newMembers.length +
-        "\nWaliorukwa kwa sababu tayari wapo au taarifa hazijakamilika: " +
-        skipped
+        "ORODHA IMEHIFADHIWA KIKAMILIFU.\n\n" +
+        "Washirika waliosasishwa au kuingizwa: " + records.length +
+        "\nWashirika wa zamani wa Finance waliozimwa: " +
+        idsToDeactivate.length +
+        "\n\nHistoria ya mahudhurio na idara imehifadhiwa."
       );
     } catch (error) {
-      console.error("Finance import error:", error);
+      console.error("Finance sync error:", error);
+
       setFinanceMessage("Hitilafu: " + error.message);
-      alert("Hitilafu wakati wa kuingiza washirika: " + error.message);
+
+      alert(
+        "Hitilafu wakati wa kusasisha orodha:\n" +
+        error.message
+      );
     } finally {
       setFinanceImporting(false);
     }
@@ -1800,18 +1785,20 @@ export default function App() {
       <>
         <h2>{config.title}</h2>
 
-        {/* SEHEMU MPYA YA KUVUTA WASHIRIKA KUTOKA FINANCE */}
+        {/* SEHEMU YA KUSASISHA ORODHA KUTOKA FINANCE */}
         {tab === "members" && (pastor || secretary) && (
           <section
             className="record-form"
             style={{ marginBottom: "20px" }}
           >
-            <h3>UNGANISHA WASHIRIKA KUTOKA MFUMO WA FEDHA</h3>
+            <h3>SASISHA ORODHA YA WASHIRIKA KUTOKA FINANCE</h3>
 
             <p>
-              Bonyeza kitufe hapa chini ili kupata orodha ya washirika
-              waliosajiliwa kwenye mfumo wa fedha. Chagua unaotaka
-              kuwaingiza kwenye mfumo huu wa usimamizi wa kanisa.
+              Vuta orodha ya washirika kutoka mfumo wa fedha.
+              Chagua orodha ya mwisho unayotaka iwepo kwenye
+              Church Management. Washirika ambao hawapo kwenye
+              orodha uliyochagua watazimwa ikiwa walitoka Finance.
+              Washirika wa Church Management hawataathiriwa.
             </p>
 
             <button
@@ -1845,9 +1832,8 @@ export default function App() {
                 </div>
 
                 <p>
-                  Kumbuka: Namba ya mshirika ya Finance itaonekana kama
-                  rejea tu. Haitahifadhiwa kama namba ya mshirika ya
-                  Church Management.
+                  Namba ya Finance itaonekana kama rejea tu.
+                  Namba ya mshirika ya Church Management haitabadilishwa.
                 </p>
 
                 <div
@@ -1936,8 +1922,8 @@ export default function App() {
                   }}
                 >
                   {financeImporting
-                    ? "INAINGIZA WASHIRIKA, SUBIRI..."
-                    : "INGIZA WASHIRIKA WALIOCHAGULIWA (" +
+                    ? "INASASISHA ORODHA, SUBIRI..."
+                    : "HIFADHI ORODHA YA MWISHO (" +
                       selectedFinanceMembers.length + ")"}
                 </button>
               </>

@@ -451,6 +451,7 @@ export default function App() {
 
     if (financeImporting) return;
 
+    // Hakikisha tunatumia waliochaguliwa tu
     const selected = financeMembers.filter(member =>
       selectedFinanceMembers.includes(member.id)
     );
@@ -460,6 +461,7 @@ export default function App() {
       return;
     }
 
+    // Kagua ID na majina kabla ya kuhifadhi
     const invalid = selected.filter(member =>
       !getFinanceMemberId(member) ||
       !member.full_name ||
@@ -474,6 +476,19 @@ export default function App() {
       return;
     }
 
+    // Hakikisha hakuna ID zinazojirudia
+    const finalFinanceIds = selected.map(member =>
+      getFinanceMemberId(member)
+    );
+
+    if (new Set(finalFinanceIds).size !== finalFinanceIds.length) {
+      alert(
+        "Kuna washirika wenye ID zinazojirudia kwenye orodha ya Finance. " +
+        "Tafadhali rekebisha orodha hiyo kwanza."
+      );
+      return;
+    }
+
     const confirmed = window.confirm(
       "Unataka kuhifadhi orodha hii ya mwisho ya washirika " +
       selected.length +
@@ -481,7 +496,8 @@ export default function App() {
       "Taarifa za waliopo zitasasishwa kwa kutumia ID zao.\n" +
       "Washirika wa zamani wa Finance ambao hawapo kwenye orodha hii watazimwa.\n" +
       "Washirika walioandikishwa moja kwa moja Church Management hawataguswa.\n\n" +
-      "Historia ya mahudhurio na idara haitafutwa."
+      "Historia ya mahudhurio na idara haitafutwa.\n\n" +
+      "Hakikisha umechagua washirika wote unaotaka waendelee kuwa hai."
     );
 
     if (!confirmed) return;
@@ -490,6 +506,7 @@ export default function App() {
     setFinanceMessage("Inasasisha orodha ya washirika...");
 
     try {
+      // SOMA WASHIRIKA WOTE WALIOUNGANISHWA NA FINANCE
       const { data: existingFinanceMembers, error: readError } =
         await supabase
           .from("members")
@@ -503,24 +520,42 @@ export default function App() {
         );
       }
 
-      const finalFinanceIds = selected.map(member =>
-        getFinanceMemberId(member)
-      );
-
+      // TENGENEZA TAARIFA ZA KUHIFADHI
       const records = selected.map(source => ({
         finance_member_id: getFinanceMemberId(source),
         full_name: String(source.full_name).trim(),
         phone: source.phone || null,
         gender: source.gender || null,
-        date_of_birth: source.date_of_birth || null,
+
+        // Finance inaweza kutumia mojawapo ya majina haya
+        date_of_birth:
+          source.date_of_birth ||
+          source.birth_date ||
+          null,
+
         residence: source.residence || null,
         marital_status: source.marital_status || null,
         church_service: source.church_service || null,
-        joined_on: source.joined_on || today,
+
+        joined_on:
+          source.joined_on ||
+          source.joined_date ||
+          today,
+
         position: source.position || null,
-        is_active: source.is_active !== false
+
+        // Inatambua is_active au active
+        is_active:
+          source.is_active ??
+          source.active ??
+          true
+
+        // MUHIMU:
+        // member_number haijawekwa hapa.
+        // Hivyo namba ya Church Management haitabadilishwa.
       }));
 
+      // SASISHA WALIOLIOPO AU INGIZA WAPYA KWA ID YA FINANCE
       const { error: upsertError } = await supabase
         .from("members")
         .upsert(records, {
@@ -534,14 +569,18 @@ export default function App() {
         );
       }
 
+      // TAFUTA WASHIRIKA WA ZAMANI WA FINANCE AMBAO HAWAKUCHAGULIWA
       const oldFinanceIds = (existingFinanceMembers || [])
         .map(member => member.finance_member_id)
-        .filter(id => id !== null && id !== undefined);
+        .filter(id => id !== null && id !== undefined)
+        .map(id => String(id));
 
       const idsToDeactivate = oldFinanceIds.filter(id =>
-        !finalFinanceIds.includes(String(id))
+        !finalFinanceIds.includes(id)
       );
 
+      // ZIMA WALIOONDOLEWA KWENYE ORODHA YA MWISHO
+      // Washirika wa moja kwa moja hawaguswi kwa sababu finance_member_id yao ni NULL
       if (idsToDeactivate.length > 0) {
         const { error: deactivateError } = await supabase
           .from("members")
@@ -551,7 +590,8 @@ export default function App() {
         if (deactivateError) {
           throw new Error(
             "Washirika wamesasishwa lakini baadhi ya washirika wa zamani " +
-            "hawakuweza kuzimwa: " + deactivateError.message
+            "hawakuweza kuzimwa: " +
+            deactivateError.message
           );
         }
       }
@@ -1901,7 +1941,11 @@ export default function App() {
                         </small>
                         <br />
                         <small>
-                          Hali: {member.is_active === false ? "Hajashiriki" : "Hai"}
+                          Hali: {
+                            (member.is_active ?? member.active) === false
+                              ? "Hajashiriki"
+                              : "Hai"
+                          }
                         </small>
                       </span>
                     </label>

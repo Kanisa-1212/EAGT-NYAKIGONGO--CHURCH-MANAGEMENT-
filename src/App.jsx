@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import "./App.css";
@@ -127,6 +126,10 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+
+  // UCHAGUZI WA WALIO HAI NA WALIOZIMWA
+  const [memberStatusFilter, setMemberStatusFilter] = useState("active");
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -451,7 +454,6 @@ export default function App() {
 
     if (financeImporting) return;
 
-    // Hakikisha tunatumia waliochaguliwa tu
     const selected = financeMembers.filter(member =>
       selectedFinanceMembers.includes(member.id)
     );
@@ -461,7 +463,6 @@ export default function App() {
       return;
     }
 
-    // Kagua ID na majina kabla ya kuhifadhi
     const invalid = selected.filter(member =>
       !getFinanceMemberId(member) ||
       !member.full_name ||
@@ -476,7 +477,6 @@ export default function App() {
       return;
     }
 
-    // Hakikisha hakuna ID zinazojirudia
     const finalFinanceIds = selected.map(member =>
       getFinanceMemberId(member)
     );
@@ -506,7 +506,6 @@ export default function App() {
     setFinanceMessage("Inasasisha orodha ya washirika...");
 
     try {
-      // SOMA WASHIRIKA WOTE WALIOUNGANISHWA NA FINANCE
       const { data: existingFinanceMembers, error: readError } =
         await supabase
           .from("members")
@@ -520,42 +519,29 @@ export default function App() {
         );
       }
 
-      // TENGENEZA TAARIFA ZA KUHIFADHI
       const records = selected.map(source => ({
         finance_member_id: getFinanceMemberId(source),
         full_name: String(source.full_name).trim(),
         phone: source.phone || null,
         gender: source.gender || null,
-
-        // Finance inaweza kutumia mojawapo ya majina haya
         date_of_birth:
           source.date_of_birth ||
           source.birth_date ||
           null,
-
         residence: source.residence || null,
         marital_status: source.marital_status || null,
         church_service: source.church_service || null,
-
         joined_on:
           source.joined_on ||
           source.joined_date ||
           today,
-
         position: source.position || null,
-
-        // Inatambua is_active au active
         is_active:
           source.is_active ??
           source.active ??
           true
-
-        // MUHIMU:
-        // member_number haijawekwa hapa.
-        // Hivyo namba ya Church Management haitabadilishwa.
       }));
 
-      // SASISHA WALIOLIOPO AU INGIZA WAPYA KWA ID YA FINANCE
       const { error: upsertError } = await supabase
         .from("members")
         .upsert(records, {
@@ -569,7 +555,6 @@ export default function App() {
         );
       }
 
-      // TAFUTA WASHIRIKA WA ZAMANI WA FINANCE AMBAO HAWAKUCHAGULIWA
       const oldFinanceIds = (existingFinanceMembers || [])
         .map(member => member.finance_member_id)
         .filter(id => id !== null && id !== undefined)
@@ -579,8 +564,6 @@ export default function App() {
         !finalFinanceIds.includes(id)
       );
 
-      // ZIMA WALIOONDOLEWA KWENYE ORODHA YA MWISHO
-      // Washirika wa moja kwa moja hawaguswi kwa sababu finance_member_id yao ni NULL
       if (idsToDeactivate.length > 0) {
         const { error: deactivateError } = await supabase
           .from("members")
@@ -616,7 +599,6 @@ export default function App() {
       );
     } catch (error) {
       console.error("Finance sync error:", error);
-
       setFinanceMessage("Hitilafu: " + error.message);
 
       alert(
@@ -710,7 +692,6 @@ export default function App() {
     }
 
     const config = configs[tab];
-
     const isDeactivation = tab === "members" || tab === "departments";
 
     const confirmation = isDeactivation
@@ -1065,7 +1046,6 @@ export default function App() {
         } else {
           failed++;
           failedIds.push(member.id);
-
           console.error(
             "SMS imeshindwa kwa " + member.phone,
             error || data
@@ -1815,15 +1795,133 @@ export default function App() {
       );
     }
 
-    const filtered = data.filter(row =>
-      JSON.stringify(row)
+    // UCHUJAJI WA WASHIRIKA KWA HALI YA USHIRIKA
+    const filtered = data.filter(row => {
+      if (tab === "members") {
+        if (
+          memberStatusFilter === "active" &&
+          row.is_active !== true
+        ) {
+          return false;
+        }
+
+        if (
+          memberStatusFilter === "inactive" &&
+          row.is_active !== false
+        ) {
+          return false;
+        }
+      }
+
+      return JSON.stringify(row)
         .toLowerCase()
-        .includes(search.toLowerCase())
+        .includes(search.toLowerCase());
+    });
+
+    const allMembers = rows.members || [];
+    const activeMembers = allMembers.filter(
+      member => member.is_active === true
+    );
+    const inactiveMembers = allMembers.filter(
+      member => member.is_active === false
     );
 
     return (
       <>
         <h2>{config.title}</h2>
+
+        {/* UCHAGUZI WA WALIO HAI / WALIOZIMWA / WOTE */}
+        {tab === "members" && (
+          <section
+            style={{
+              margin: "12px 0 18px",
+              padding: "12px",
+              borderRadius: "10px",
+              background: "#f1f5f9"
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>CHAGUA ORODHA YA WASHIRIKA</h3>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                gap: "8px"
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setMemberStatusFilter("active")}
+                style={{
+                  minWidth: 0,
+                  padding: "12px 5px",
+                  background: memberStatusFilter === "active"
+                    ? "#15803d"
+                    : "#ffffff",
+                  color: memberStatusFilter === "active"
+                    ? "#ffffff"
+                    : "#166534",
+                  border: "1px solid #15803d",
+                  fontWeight: "bold"
+                }}
+              >
+                WALIO HAI
+                <br />
+                ({activeMembers.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMemberStatusFilter("inactive")}
+                style={{
+                  minWidth: 0,
+                  padding: "12px 5px",
+                  background: memberStatusFilter === "inactive"
+                    ? "#b91c1c"
+                    : "#ffffff",
+                  color: memberStatusFilter === "inactive"
+                    ? "#ffffff"
+                    : "#991b1b",
+                  border: "1px solid #b91c1c",
+                  fontWeight: "bold"
+                }}
+              >
+                WALIOZIMWA
+                <br />
+                ({inactiveMembers.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMemberStatusFilter("all")}
+                style={{
+                  minWidth: 0,
+                  padding: "12px 5px",
+                  background: memberStatusFilter === "all"
+                    ? "#1d4ed8"
+                    : "#ffffff",
+                  color: memberStatusFilter === "all"
+                    ? "#ffffff"
+                    : "#1e40af",
+                  border: "1px solid #1d4ed8",
+                  fontWeight: "bold"
+                }}
+              >
+                WOTE
+                <br />
+                ({allMembers.length})
+              </button>
+            </div>
+
+            <p style={{ marginBottom: 0 }}>
+              {memberStatusFilter === "active"
+                ? "Unaangalia washirika walio hai."
+                : memberStatusFilter === "inactive"
+                  ? "Unaangalia washirika waliozimwa. Taarifa zao bado zimehifadhiwa."
+                  : "Unaangalia washirika wote: walio hai na waliozimwa."}
+            </p>
+          </section>
+        )}
 
         {/* SEHEMU YA KUSASISHA ORODHA KUTOKA FINANCE */}
         {tab === "members" && (pastor || secretary) && (
@@ -2087,14 +2185,32 @@ export default function App() {
         a.event_date.localeCompare(b.event_date)
       );
 
+    const activeMembers = (rows.members || []).filter(
+      member => member.is_active === true
+    );
+
+    const inactiveMembers = (rows.members || []).filter(
+      member => member.is_active === false
+    );
+
     return (
       <>
         <h2>Muhtasari wa kanisa</h2>
 
         <div className="stats">
           <article>
-            Washirika
+            Washirika wote
             <strong>{(rows.members || []).length}</strong>
+          </article>
+
+          <article>
+            Washirika hai
+            <strong>{activeMembers.length}</strong>
+          </article>
+
+          <article>
+            Washirika waliozimwa
+            <strong>{inactiveMembers.length}</strong>
           </article>
 
           <article>
@@ -2366,7 +2482,12 @@ export default function App() {
 
           <article>
             Washirika hai
-            <strong>{members.filter(m => m.is_active).length}</strong>
+            <strong>{members.filter(m => m.is_active === true).length}</strong>
+          </article>
+
+          <article>
+            Washirika waliozimwa
+            <strong>{members.filter(m => m.is_active === false).length}</strong>
           </article>
 
           <article>

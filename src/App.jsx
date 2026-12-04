@@ -127,7 +127,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
 
-  // UCHAGUZI WA WALIO HAI NA WALIOZIMWA
   const [memberStatusFilter, setMemberStatusFilter] = useState("active");
 
   const [email, setEmail] = useState("");
@@ -158,12 +157,13 @@ export default function App() {
   const [departmentSearch, setDepartmentSearch] = useState("");
   const [departmentSaving, setDepartmentSaving] = useState(false);
 
-  // MUUNGANISHO WA FINANCE KWENDA CHURCH MANAGEMENT
-  const [financeMembers, setFinanceMembers] = useState([]);
+  // MUUNGANISHO SALAMA WA FINANCE
+  const [financePreview, setFinancePreview] = useState([]);
   const [financeLoading, setFinanceLoading] = useState(false);
-  const [financeImporting, setFinanceImporting] = useState(false);
+  const [financeApplying, setFinanceApplying] = useState(false);
   const [financeMessage, setFinanceMessage] = useState("");
-  const [selectedFinanceMembers, setSelectedFinanceMembers] = useState([]);
+  const [financeResult, setFinanceResult] = useState(null);
+  const [financePreviewReady, setFinancePreviewReady] = useState(false);
 
   const role = profile?.role;
   const pastor = role === "mchungaji";
@@ -191,8 +191,10 @@ export default function App() {
         if (!session) {
           setProfile(null);
           setRows({});
-          setFinanceMembers([]);
-          setSelectedFinanceMembers([]);
+          setFinancePreview([]);
+          setFinanceResult(null);
+          setFinancePreviewReady(false);
+          setFinanceMessage("");
         }
       }
     );
@@ -348,8 +350,10 @@ export default function App() {
     setProfile(null);
     setRows({});
     setShowPasswordPanel(false);
-    setFinanceMembers([]);
-    setSelectedFinanceMembers([]);
+    setFinancePreview([]);
+    setFinanceResult(null);
+    setFinancePreviewReady(false);
+    setFinanceMessage("");
   }
 
   function startNew() {
@@ -380,233 +384,167 @@ export default function App() {
     }));
   }
 
-  // KUVUTA WASHIRIKA KUTOKA FINANCE
+  // HATUA YA KWANZA: PREVIEW YA FINANCE - HAIBADILISHI DATABASE
   async function loadFinanceMembers() {
-    if (!pastor && !secretary) {
-      alert("Mchungaji au katibu pekee ndiye anayeruhusiwa kuvuta washirika.");
+    if (!pastor) {
+      alert("Mchungaji pekee ndiye anayeruhusiwa kufanya PREVIEW ya muunganisho.");
       return;
     }
 
+    if (financeLoading || financeApplying) return;
+
     setFinanceLoading(true);
     setFinanceMessage("");
-    setSelectedFinanceMembers([]);
+    setFinancePreview([]);
+    setFinanceResult(null);
+    setFinancePreviewReady(false);
 
     try {
       const { data, error } = await supabase.functions.invoke(
-        "get-church-members"
+        "get-church-members",
+        {
+          body: {
+            action: "preview"
+          }
+        }
       );
 
       if (error) {
-        throw new Error(error.message || "Imeshindwa kuwasiliana na mfumo wa fedha.");
+        throw new Error(
+          error.message || "Imeshindwa kuwasiliana na Edge Function."
+        );
       }
 
       if (!data?.success) {
-        throw new Error(data?.message || "Mfumo wa fedha haukurejesha taarifa sahihi.");
+        throw new Error(
+          data?.message || "Preview haikukamilika."
+        );
       }
 
-      const members = Array.isArray(data.members) ? data.members : [];
+      const plan = Array.isArray(data.plan) ? data.plan : [];
 
-      setFinanceMembers(members);
+      if (plan.length === 0) {
+        throw new Error(
+          "Mfumo haukurejesha mpango wa mabadiliko. Hakuna kilichobadilishwa."
+        );
+      }
+
+      setFinancePreview(plan);
+      setFinancePreviewReady(true);
+
       setFinanceMessage(
-        "Imepatikana orodha ya washirika " + members.length +
-        " kutoka mfumo wa fedha."
+        "PREVIEW imekamilika. Washirika " +
+        plan.length +
+        " wamehakikiwa. Database haijabadilishwa."
       );
     } catch (error) {
-      console.error("Finance members error:", error);
-      setFinanceMessage("Hitilafu wakati wa kuvuta washirika: " + error.message);
-      setFinanceMembers([]);
+      console.error("Finance preview error:", error);
+      setFinanceMessage(
+        "PREVIEW IMESHINDWA: " + error.message +
+        " Hakuna mabadiliko yaliyofanywa na hatua hii."
+      );
+      setFinancePreview([]);
+      setFinancePreviewReady(false);
     } finally {
       setFinanceLoading(false);
     }
   }
 
-  function toggleFinanceMember(memberId) {
-    setSelectedFinanceMembers(previous =>
-      previous.includes(memberId)
-        ? previous.filter(id => id !== memberId)
-        : [...previous, memberId]
-    );
-  }
-
-  function selectAllFinanceMembers() {
-    setSelectedFinanceMembers(financeMembers.map(member => member.id));
-  }
-
-  function clearFinanceSelection() {
-    setSelectedFinanceMembers([]);
-  }
-
-  // KUTAMBUA ID YA MSHIRIKA KUTOKA FINANCE
-  function getFinanceMemberId(member) {
-    if (member?.id === null || member?.id === undefined) {
-      return null;
-    }
-
-    return String(member.id).trim() || null;
-  }
-
-  // KUSASISHA ORODHA YA MWISHO KUTOKA FINANCE
-  async function importFinanceMembers() {
-    if (!pastor && !secretary) {
-      alert("Huna ruhusa ya kuingiza washirika kutoka mfumo wa fedha.");
+  // HATUA YA PILI: APPLY - MCHUNGAJI PEKEE
+  async function applyFinanceMembers() {
+    if (!pastor) {
+      alert("Mchungaji pekee ndiye anayeruhusiwa kutekeleza APPLY.");
       return;
     }
 
-    if (financeImporting) return;
+    if (financeApplying || financeLoading) return;
 
-    const selected = financeMembers.filter(member =>
-      selectedFinanceMembers.includes(member.id)
-    );
-
-    if (!selected.length) {
-      alert("Tafadhali chagua angalau mshirika mmoja.");
-      return;
-    }
-
-    const invalid = selected.filter(member =>
-      !getFinanceMemberId(member) ||
-      !member.full_name ||
-      !String(member.full_name).trim()
-    );
-
-    if (invalid.length > 0) {
+    if (!financePreviewReady || financePreview.length !== 29) {
       alert(
-        "Kuna washirika " + invalid.length +
-        " wasio na ID au jina kamili. Rekebisha taarifa hizo kwenye Finance kwanza."
+        "Kwanza fanya PREVIEW na uhakikishe imeonyesha washirika 29."
       );
       return;
     }
 
-    const finalFinanceIds = selected.map(member =>
-      getFinanceMemberId(member)
-    );
+    const insertCount = financePreview.filter(
+      item => item.action === "insert"
+    ).length;
 
-    if (new Set(finalFinanceIds).size !== finalFinanceIds.length) {
-      alert(
-        "Kuna washirika wenye ID zinazojirudia kwenye orodha ya Finance. " +
-        "Tafadhali rekebisha orodha hiyo kwanza."
-      );
-      return;
-    }
+    const updateCount = financePreview.filter(
+      item => item.action === "update"
+    ).length;
 
     const confirmed = window.confirm(
-      "Unataka kuhifadhi orodha hii ya mwisho ya washirika " +
-      selected.length +
-      " kutoka Finance?\n\n" +
-      "Taarifa za waliopo zitasasishwa kwa kutumia ID zao.\n" +
-      "Washirika wa zamani wa Finance ambao hawapo kwenye orodha hii watazimwa.\n" +
-      "Washirika walioandikishwa moja kwa moja Church Management hawataguswa.\n\n" +
-      "Historia ya mahudhurio na idara haitafutwa.\n\n" +
-      "Hakikisha umechagua washirika wote unaotaka waendelee kuwa hai."
+      "UNAKARIBIA KUTEKELEZA MUUNGANISHO WA WASHIRIKA 29.\n\n" +
+      "Watakaoingizwa: " + insertCount + "\n" +
+      "Watakaosasishwa: " + updateCount + "\n\n" +
+      "Mfumo utatumia utaratibu mpya wa Edge Function.\n" +
+      "ID za washirika waliopo kwenye Church Management zitalindwa.\n" +
+      "Historia ya mahudhurio na idara haitafutwa.\n" +
+      "Washirika ambao hawapo kwenye orodha ya Finance hawatazimwa na utaratibu huu.\n\n" +
+      "MUHIMU: Ikiwa hitilafu itatokea wakati wa APPLY, baadhi ya mabadiliko yanaweza kuwa tayari yamefanyika. Hakuna rollback ya moja kwa moja.\n\n" +
+      "Je, umehakiki PREVIEW na unataka kuendelea?"
     );
 
     if (!confirmed) return;
 
-    setFinanceImporting(true);
-    setFinanceMessage("Inasasisha orodha ya washirika...");
+    setFinanceApplying(true);
+    setFinanceMessage("APPLY inaendelea. Tafadhali subiri...");
+    setFinanceResult(null);
 
     try {
-      const { data: existingFinanceMembers, error: readError } =
-        await supabase
-          .from("members")
-          .select("id, finance_member_id")
-          .not("finance_member_id", "is", null);
-
-      if (readError) {
-        throw new Error(
-          "Imeshindwa kusoma washirika waliounganishwa na Finance: " +
-          readError.message
-        );
-      }
-
-      const records = selected.map(source => ({
-        finance_member_id: getFinanceMemberId(source),
-        full_name: String(source.full_name).trim(),
-        phone: source.phone || null,
-        gender: source.gender || null,
-        date_of_birth:
-          source.date_of_birth ||
-          source.birth_date ||
-          null,
-        residence: source.residence || null,
-        marital_status: source.marital_status || null,
-        church_service: source.church_service || null,
-        joined_on:
-          source.joined_on ||
-          source.joined_date ||
-          today,
-        position: source.position || null,
-        is_active:
-          source.is_active ??
-          source.active ??
-          true
-      }));
-
-      const { error: upsertError } = await supabase
-        .from("members")
-        .upsert(records, {
-          onConflict: "finance_member_id"
-        });
-
-      if (upsertError) {
-        throw new Error(
-          "Imeshindwa kusasisha washirika: " +
-          upsertError.message
-        );
-      }
-
-      const oldFinanceIds = (existingFinanceMembers || [])
-        .map(member => member.finance_member_id)
-        .filter(id => id !== null && id !== undefined)
-        .map(id => String(id));
-
-      const idsToDeactivate = oldFinanceIds.filter(id =>
-        !finalFinanceIds.includes(id)
+      const { data, error } = await supabase.functions.invoke(
+        "get-church-members",
+        {
+          body: {
+            action: "apply"
+          }
+        }
       );
 
-      if (idsToDeactivate.length > 0) {
-        const { error: deactivateError } = await supabase
-          .from("members")
-          .update({ is_active: false })
-          .in("finance_member_id", idsToDeactivate);
-
-        if (deactivateError) {
-          throw new Error(
-            "Washirika wamesasishwa lakini baadhi ya washirika wa zamani " +
-            "hawakuweza kuzimwa: " +
-            deactivateError.message
-          );
-        }
+      if (error) {
+        throw new Error(
+          error.message || "Hitilafu wakati wa kuwasiliana na Edge Function."
+        );
       }
+
+      if (data?.success !== true) {
+        throw new Error(
+          data?.message || "Mfumo haukuthibitisha kukamilika kwa APPLY."
+        );
+      }
+
+      setFinanceResult(data);
+      setFinancePreviewReady(false);
 
       setFinanceMessage(
-        "Orodha imesasishwa kikamilifu. " +
-        "Waliohifadhiwa: " + records.length +
-        ". Waliozimwa kwa kutokuwepo kwenye orodha mpya: " +
-        idsToDeactivate.length + "."
+        data.message ||
+        "Muunganisho umekamilika. Mfumo umethibitisha mafanikio ya APPLY."
       );
-
-      setSelectedFinanceMembers([]);
 
       await loadData();
 
       alert(
-        "ORODHA IMEHIFADHIWA KIKAMILIFU.\n\n" +
-        "Washirika waliosasishwa au kuingizwa: " + records.length +
-        "\nWashirika wa zamani wa Finance waliozimwa: " +
-        idsToDeactivate.length +
-        "\n\nHistoria ya mahudhurio na idara imehifadhiwa."
+        "MUUNGANISHO UMETHIBITISHWA KUFANIKIWA.\n\n" +
+        (data.message || "Washirika wameunganishwa kikamilifu.") +
+        "\n\nTaarifa za Church Management zimepakiwa upya."
       );
     } catch (error) {
-      console.error("Finance sync error:", error);
-      setFinanceMessage("Hitilafu: " + error.message);
+      console.error("Finance apply error:", error);
+
+      setFinanceMessage(
+        "APPLY IMEPATA HITILAFU: " +
+        error.message +
+        "\n\nKwa kuwa APPLY inaweza kufanya kazi kwa sehemu kabla ya hitilafu, usirudie APPLY mara moja. Fanya PREVIEW mpya na kagua hali ya database kwanza."
+      );
 
       alert(
-        "Hitilafu wakati wa kusasisha orodha:\n" +
-        error.message
+        "APPLY IMEPATA HITILAFU:\n\n" +
+        error.message +
+        "\n\nUsirudie APPLY mara moja. Fanya PREVIEW mpya kwanza na hakiki hali ya washirika."
       );
     } finally {
-      setFinanceImporting(false);
+      setFinanceApplying(false);
     }
   }
 
@@ -793,7 +731,7 @@ export default function App() {
     }
   }
 
-  // KUHIFADHI WANACHAMA WA IDARA
+  // KUHIFADHI WASHIRIKA WA IDARA
   async function saveDepartmentMembers() {
     if (!pastor && !secretary) {
       alert("Huna ruhusa ya kusajili washirika kwenye idara.");
@@ -1795,7 +1733,6 @@ export default function App() {
       );
     }
 
-    // UCHUJAJI WA WASHIRIKA KWA HALI YA USHIRIKA
     const filtered = data.filter(row => {
       if (tab === "members") {
         if (
@@ -1826,11 +1763,18 @@ export default function App() {
       member => member.is_active === false
     );
 
+    const financeInsertCount = financePreview.filter(
+      item => item.action === "insert"
+    ).length;
+
+    const financeUpdateCount = financePreview.filter(
+      item => item.action === "update"
+    ).length;
+
     return (
       <>
         <h2>{config.title}</h2>
 
-        {/* UCHAGUZI WA WALIO HAI / WALIOZIMWA / WOTE */}
         {tab === "members" && (
           <section
             style={{
@@ -1923,152 +1867,187 @@ export default function App() {
           </section>
         )}
 
-        {/* SEHEMU YA KUSASISHA ORODHA KUTOKA FINANCE */}
-        {tab === "members" && (pastor || secretary) && (
+        {/* MUUNGANISHO MPYA SALAMA WA FINANCE */}
+        {tab === "members" && pastor && (
           <section
             className="record-form"
-            style={{ marginBottom: "20px" }}
+            style={{
+              marginBottom: "20px",
+              padding: "14px",
+              border: "1px solid #94a3b8",
+              borderRadius: "10px"
+            }}
           >
-            <h3>SASISHA ORODHA YA WASHIRIKA KUTOKA FINANCE</h3>
+            <h3>UNGANISHA WASHIRIKA KUTOKA FINANCE</h3>
 
             <p>
-              Vuta orodha ya washirika kutoka mfumo wa fedha.
-              Chagua orodha ya mwisho unayotaka iwepo kwenye
-              Church Management. Washirika ambao hawapo kwenye
-              orodha uliyochagua watazimwa ikiwa walitoka Finance.
-              Washirika wa Church Management hawataathiriwa.
+              Mfumo huu unatumia utaratibu mpya wa PREVIEW na APPLY.
+              PREVIEW inasoma mpango wa mabadiliko bila kubadilisha
+              database. Washirika ambao hawapo kwenye Finance
+              hawatazimwa wala kufutwa na utaratibu huu.
             </p>
 
             <button
               type="button"
               onClick={loadFinanceMembers}
-              disabled={financeLoading || financeImporting}
+              disabled={financeLoading || financeApplying}
+              style={{
+                width: "100%",
+                minHeight: "48px"
+              }}
             >
               {financeLoading
-                ? "INAVUTA WASHIRIKA..."
-                : "VUTA WASHIRIKA KUTOKA MFUMO WA FEDHA"}
+                ? "INAFANYA PREVIEW..."
+                : "1. FANYA PREVIEW YA WASHIRIKA"}
             </button>
 
             {financeMessage && (
-              <p style={{ fontWeight: "bold" }}>
+              <p
+                style={{
+                  whiteSpace: "pre-wrap",
+                  fontWeight: "bold",
+                  overflowWrap: "anywhere"
+                }}
+              >
                 {financeMessage}
               </p>
             )}
 
-            {financeMembers.length > 0 && (
+            {financePreviewReady && (
               <>
                 <div className="stats">
                   <article>
-                    Washirika kutoka Finance
-                    <strong>{financeMembers.length}</strong>
+                    Jumla ya mpango
+                    <strong>{financePreview.length}</strong>
                   </article>
 
                   <article>
-                    Waliochaguliwa
-                    <strong>{selectedFinanceMembers.length}</strong>
+                    Wataingizwa
+                    <strong>{financeInsertCount}</strong>
+                  </article>
+
+                  <article>
+                    Watasasishwa
+                    <strong>{financeUpdateCount}</strong>
                   </article>
                 </div>
 
-                <p>
-                  Namba ya Finance itaonekana kama rejea tu.
-                  Namba ya mshirika ya Church Management haitabadilishwa.
-                </p>
+                {financePreview.length !== 29 && (
+                  <p style={{ color: "#b91c1c", fontWeight: "bold" }}>
+                    Tahadhari: PREVIEW haijaonyesha washirika 29.
+                    APPLY imezuiwa mpaka idadi iwe 29.
+                  </p>
+                )}
 
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "10px",
-                    margin: "12px 0"
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={selectAllFinanceMembers}
-                    disabled={financeImporting}
-                  >
-                    CHAGUA WOTE
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={clearFinanceSelection}
-                    disabled={financeImporting}
-                  >
-                    ONDOA UCHAGUZI
-                  </button>
-                </div>
+                <h3>ORODHA YA MABADILIKO YANAYOTARAJIWA</h3>
 
                 <div className="record-list">
-                  {financeMembers.map((member, index) => (
-                    <label
-                      key={member.id}
+                  {financePreview.map((item, index) => (
+                    <article
                       className="record"
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: "12px",
-                        padding: "12px",
-                        cursor: "pointer"
-                      }}
+                      key={
+                        item.management_member_id ||
+                        item.member_number ||
+                        item.full_name ||
+                        index
+                      }
+                      style={{ padding: "12px" }}
                     >
-                      <input
-                        type="checkbox"
-                        checked={selectedFinanceMembers.includes(member.id)}
-                        onChange={() => toggleFinanceMember(member.id)}
-                        disabled={financeImporting}
-                        style={{
-                          width: "22px",
-                          height: "22px",
-                          flexShrink: 0,
-                          marginTop: "4px"
-                        }}
-                      />
+                      <strong>
+                        {index + 1}. {item.full_name || "Jina halipo"}
+                      </strong>
 
-                      <span>
+                      <p>
+                        Namba ya Finance: {item.member_number || "Haipo"}
+                      </p>
+
+                      <p>
+                        Hatua:{" "}
                         <strong>
-                          {index + 1}. {member.full_name}
+                          {item.action === "insert"
+                            ? "ATAINGIZWA"
+                            : item.action === "update"
+                              ? " ATASASISHWA"
+                              : item.action || "Haijatajwa"}
                         </strong>
-                        <br />
-                        <small>
-                          Simu: {member.phone || "Haijawekwa"}
-                        </small>
-                        <br />
-                        <small>
-                          Namba ya Finance: {member.member_number || "Haipo"}
-                        </small>
-                        <br />
-                        <small>
-                          Hali: {
-                            (member.is_active ?? member.active) === false
-                              ? "Hajashiriki"
-                              : "Hai"
-                          }
-                        </small>
-                      </span>
-                    </label>
+                      </p>
+
+                      <p style={{ overflowWrap: "anywhere" }}>
+                        ID ya Church Management:{" "}
+                        {item.management_member_id || "Mpya / Haipo"}
+                      </p>
+                    </article>
                   ))}
                 </div>
 
+                <p style={{ fontWeight: "bold" }}>
+                  Hakuna mabadiliko yaliyofanywa kwenye database kwa
+                  kufanya PREVIEW pekee.
+                </p>
+
                 <button
                   type="button"
-                  onClick={importFinanceMembers}
+                  onClick={applyFinanceMembers}
                   disabled={
-                    financeImporting ||
-                    selectedFinanceMembers.length === 0
+                    financeApplying ||
+                    financeLoading ||
+                    financePreview.length !== 29
                   }
                   style={{
                     width: "100%",
-                    minHeight: "48px",
-                    marginTop: "12px"
+                    minHeight: "52px",
+                    marginTop: "12px",
+                    background: financePreview.length === 29
+                      ? "#15803d"
+                      : "#94a3b8",
+                    color: "#ffffff",
+                    fontWeight: "bold"
                   }}
                 >
-                  {financeImporting
-                    ? "INASASISHA ORODHA, SUBIRI..."
-                    : "HIFADHI ORODHA YA MWISHO (" +
-                      selectedFinanceMembers.length + ")"}
+                  {financeApplying
+                    ? "APPLY INAENDELEA, SUBIRI..."
+                    : financePreview.length === 29
+                      ? "2. APPLY — UNGANISHA WASHIRIKA 29"
+                      : "APPLY IMEZUIWA — HAKUNA WASHIRIKA 29"}
                 </button>
               </>
+            )}
+
+            {financeResult && (
+              <section
+                style={{
+                  marginTop: "16px",
+                  padding: "12px",
+                  border: "1px solid #15803d",
+                  borderRadius: "8px"
+                }}
+              >
+                <h3>MATOKEO YA MUUNGANISHO</h3>
+
+                <p>
+                  <strong>Hali:</strong> Mafanikio yamethibitishwa na Edge Function.
+                </p>
+
+                <p>
+                  {financeResult.message || "Muunganisho umekamilika."}
+                </p>
+
+                <p>
+                  Rekodi zilizoingizwa:{" "}
+                  {financeResult.inserted ??
+                    financeResult.insert_count ??
+                    financeResult.inserted_count ??
+                    "Haikutolewa na server"}
+                </p>
+
+                <p>
+                  Rekodi zilizos更新ishwa:{" "}
+                  {financeResult.updated ??
+                    financeResult.update_count ??
+                    financeResult.updated_count ??
+                    "Haikutolewa na server"}
+                </p>
+              </section>
             )}
           </section>
         )}

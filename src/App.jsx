@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import "./App.css";
@@ -317,6 +316,26 @@ export default function App() {
     setAttendanceChecks(checks);
   }, [rows.members, rows.attendance, attendanceDate, attendanceType]);
 
+  // KUCHAPISHA BAADA YA RIPOTI KUJENGWA
+  useEffect(() => {
+    if (!printReport) return;
+
+    const timer = window.setTimeout(() => {
+      window.print();
+    }, 500);
+
+    const handleAfterPrint = () => {
+      setPrintReport(null);
+    };
+
+    window.addEventListener("afterprint", handleAfterPrint);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", handleAfterPrint);
+    };
+  }, [printReport]);
+
   async function login(e) {
     e.preventDefault();
 
@@ -389,7 +408,6 @@ export default function App() {
       payload[key] = value;
     });
 
-    // KILA MSHIRIKA MPYA HUANZA AKIWA HAI
     if (tab === "members" && !editing) {
       payload.is_active = true;
     }
@@ -944,10 +962,6 @@ export default function App() {
   // RIPOTI
   function printNow(report) {
     setPrintReport(report);
-
-    setTimeout(() => {
-      window.print();
-    }, 700);
   }
 
   function makeSection(title, headers, reportRows) {
@@ -2357,9 +2371,20 @@ export default function App() {
         }
 
         @media print {
+          @page {
+            size: A4 landscape;
+            margin: 10mm;
+          }
+
+          html,
           body {
+            width: 100% !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
             background: white !important;
             color: black !important;
+            overflow: visible !important;
           }
 
           body * {
@@ -2373,54 +2398,114 @@ export default function App() {
 
           .print-area {
             display: block !important;
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            padding: 20px;
-            background: white;
-            color: black;
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+            color: black !important;
+            font-family: Arial, sans-serif !important;
+            font-size: 10px !important;
+            line-height: 1.35 !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
           }
 
-          .print-area h1,
-          .print-area h2,
-          .print-area h3,
+          .print-area h1 {
+            font-size: 18px !important;
+            margin: 0 0 5px !important;
+            text-align: center !important;
+            color: black !important;
+          }
+
+          .print-area h2 {
+            font-size: 15px !important;
+            margin: 5px 0 !important;
+            text-align: center !important;
+            color: black !important;
+          }
+
+          .print-area h3 {
+            font-size: 12px !important;
+            margin: 12px 0 6px !important;
+            text-align: center !important;
+            color: black !important;
+            break-after: avoid !important;
+            page-break-after: avoid !important;
+          }
+
           .print-area p {
             color: black !important;
-            text-align: center;
+            text-align: center !important;
+            margin: 4px 0 8px !important;
+            overflow-wrap: anywhere !important;
           }
 
           .print-section {
-            page-break-inside: auto;
-            margin-bottom: 28px;
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 0 18px !important;
+            padding: 0 !important;
+            break-inside: auto !important;
+            page-break-inside: auto !important;
           }
 
           .print-area table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 11px;
+            display: table !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            border-collapse: collapse !important;
+            border-spacing: 0 !important;
+            table-layout: fixed !important;
+            margin: 6px 0 12px !important;
+            font-size: 9px !important;
+            background: white !important;
+            page-break-inside: auto !important;
+          }
+
+          .print-area thead {
+            display: table-header-group !important;
+          }
+
+          .print-area tfoot {
+            display: table-footer-group !important;
+          }
+
+          .print-area tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
           }
 
           .print-area th,
           .print-area td {
+            display: table-cell !important;
+            width: auto !important;
+            max-width: 100% !important;
+            padding: 5px 4px !important;
             border: 1px solid black !important;
-            padding: 7px;
             color: black !important;
-            text-align: left;
+            text-align: left !important;
+            vertical-align: top !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            box-sizing: border-box !important;
           }
 
           .print-area th {
-            background: #eee !important;
+            background: #eeeeee !important;
+            font-weight: bold !important;
           }
 
           .print-signature {
-            margin-top: 35px;
+            margin-top: 25px !important;
             text-align: left !important;
-          }
-
-          @page {
-            size: A4 landscape;
-            margin: 12mm;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
           }
         }
       `}</style>

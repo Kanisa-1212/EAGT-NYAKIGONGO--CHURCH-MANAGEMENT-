@@ -136,6 +136,7 @@ export default function App() {
 
   const [reportDate, setReportDate] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [selectedDepartmentReportId, setSelectedDepartmentReportId] = useState("");
   const [printReport, setPrintReport] = useState(null);
 
   const [showPassword, setShowPassword] = useState(false);
@@ -1036,6 +1037,65 @@ export default function App() {
       ["Idara", "Na.", "Jina la mshirika", "Namba", "Simu"],
       reportRows
     );
+  }
+
+  // RIPOTI YA IDARA MOJA PEKE YAKE
+  function getSingleDepartmentReport(departmentId) {
+    const department = (rows.departments || []).find(
+      item => item.id === departmentId
+    );
+
+    if (!department) return null;
+
+    const assignedIds = (rows.member_departments || [])
+      .filter(link => link.department_id === departmentId)
+      .map(link => link.member_id);
+
+    const departmentMembers = (rows.members || [])
+      .filter(member =>
+        assignedIds.includes(member.id) &&
+        member.is_active === true
+      )
+      .sort((a, b) =>
+        (a.full_name || "").localeCompare(b.full_name || "")
+      );
+
+    return makeSection(
+      "WASHIRIKA WA IDARA: " + department.name.toUpperCase(),
+      ["Na.", "Jina la mshirika", "Namba ya mshirika", "Simu"],
+      departmentMembers.map((member, index) => [
+        index + 1,
+        member.full_name || "—",
+        member.member_number || "—",
+        member.phone || "—"
+      ])
+    );
+  }
+
+  function printSingleDepartmentPDF() {
+    if (!selectedDepartmentReportId) {
+      alert("Tafadhali chagua idara kwanza.");
+      return;
+    }
+
+    const department = (rows.departments || []).find(
+      item => item.id === selectedDepartmentReportId
+    );
+
+    const section = getSingleDepartmentReport(
+      selectedDepartmentReportId
+    );
+
+    if (!department || !section) {
+      alert("Idara haijapatikana.");
+      return;
+    }
+
+    printNow({
+      title: "ORODHA YA WASHIRIKA WA IDARA",
+      subtitle: "Idara: " + department.name,
+      sections: [section]
+    });
   }
 
   function getVisitorsReport() {
@@ -2188,6 +2248,44 @@ export default function App() {
 
         <button type="button" onClick={printMembersPDF}>
           PDF 1: WASHIRIKA KWA IDARA
+        </button>
+
+        <h3>PDF YA KILA IDARA KIVYAKE</h3>
+
+        <p>
+          Chagua idara unayotaka kutoa orodha ya washirika wake.
+          Ripoti hii itakuwa ya idara moja tu kwa kila PDF.
+        </p>
+
+        <label>
+          Chagua idara
+          <select
+            value={selectedDepartmentReportId}
+            onChange={e =>
+              setSelectedDepartmentReportId(e.target.value)
+            }
+          >
+            <option value="">-- Chagua idara --</option>
+
+            {(rows.departments || [])
+              .filter(department => department.is_active === true)
+              .sort((a, b) =>
+                (a.name || "").localeCompare(b.name || "")
+              )
+              .map(department => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+          </select>
+        </label>
+
+        <button
+          type="button"
+          onClick={printSingleDepartmentPDF}
+          disabled={!selectedDepartmentReportId}
+        >
+          PAKUA NA PRINT PDF YA IDARA
         </button>
 
         <button type="button" onClick={printVisitorsPDF}>

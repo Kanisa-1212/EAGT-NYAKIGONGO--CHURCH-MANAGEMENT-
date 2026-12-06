@@ -1,5 +1,8 @@
+
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import "./App.css";
 
 function getLocalDate() {
@@ -114,6 +117,16 @@ const empty = {
   }
 };
 
+// KUSAIDIA PDF KUSOMA HERUFI ZA MAELEZO
+function pdfText(value) {
+  return String(value ?? "—")
+    .replace(/[—–]/g, "-")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\u00a0/g, " ")
+    .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "");
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -137,7 +150,6 @@ export default function App() {
   const [reportDate, setReportDate] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState("");
   const [selectedDepartmentReportId, setSelectedDepartmentReportId] = useState("");
-  const [printReport, setPrintReport] = useState(null);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordPanel, setShowPasswordPanel] = useState(false);
@@ -316,26 +328,6 @@ export default function App() {
 
     setAttendanceChecks(checks);
   }, [rows.members, rows.attendance, attendanceDate, attendanceType]);
-
-  // KUCHAPISHA BAADA YA RIPOTI KUJENGWA
-  useEffect(() => {
-    if (!printReport) return;
-
-    const timer = window.setTimeout(() => {
-      window.print();
-    }, 500);
-
-    const handleAfterPrint = () => {
-      setPrintReport(null);
-    };
-
-    window.addEventListener("afterprint", handleAfterPrint);
-
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("afterprint", handleAfterPrint);
-    };
-  }, [printReport]);
 
   async function login(e) {
     e.preventDefault();
@@ -960,9 +952,206 @@ export default function App() {
     );
   }
 
-  // RIPOTI
+  // =====================================================
+  // PDF HALISI: KUTENGENEZA NA KUPAKUA MOJA KWA MOJA
+  // =====================================================
   function printNow(report) {
-    setPrintReport(report);
+    try {
+      if (!report || !Array.isArray(report.sections)) {
+        alert("Taarifa za ripoti hazijakamilika.");
+        return;
+      }
+
+      const doc = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+        compress: true
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const left = 10;
+      const right = 10;
+      const usableWidth = pageWidth - left - right;
+
+      const drawPageHeader = () => {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(13);
+        doc.text("EAGT NYAKIGONGO", pageWidth / 2, 9, {
+          align: "center"
+        });
+
+        doc.setFontSize(9);
+        doc.text(pdfText(report.title), pageWidth / 2, 15, {
+          align: "center",
+          maxWidth: usableWidth
+        });
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(
+          pdfText(report.subtitle || ""),
+          pageWidth / 2,
+          20,
+          {
+            align: "center",
+            maxWidth: usableWidth
+          }
+        );
+      };
+
+      // KICHWA CHA RIPOTI KWENYE UKURASA WA KWANZA
+      drawPageHeader();
+
+      doc.setFontSize(7);
+      doc.text(
+        "Tarehe ya kutolewa: " + today,
+        pageWidth - right,
+        25,
+        { align: "right" }
+      );
+
+      let currentY = 30;
+
+      report.sections.forEach((section, sectionIndex) => {
+        if (!section) return;
+
+        const headers = (section.headers || []).map(pdfText);
+        const originalRows = Array.isArray(section.rows)
+          ? section.rows
+          : [];
+
+        const body = originalRows.length
+          ? originalRows.map(row =>
+              headers.map((_, index) =>
+                pdfText(row?.[index] ?? "—")
+              )
+            )
+          : [[
+              headers.length
+                ? "Hakuna taarifa zilizopatikana."
+                : "Hakuna taarifa zilizopatikana."
+            ]];
+
+        if (!headers.length) return;
+
+        // KAMA NAFASI IMEBAKI NDOGO, ANZA UKURASA MPYA
+        if (currentY > pageHeight - 35) {
+          doc.addPage();
+          currentY = 27;
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+
+        const titleLines = doc.splitTextToSize(
+          pdfText(section.title || "RIPOTI"),
+          usableWidth
+        );
+
+        doc.text(titleLines, pageWidth / 2, currentY + 3, {
+          align: "center"
+        });
+
+        currentY += Math.max(8, titleLines.length * 4 + 3);
+
+        autoTable(doc, {
+          head: [headers],
+          body,
+          startY: currentY,
+          theme: "grid",
+          tableWidth: "auto",
+          margin: {
+            left,
+            right,
+            top: 27,
+            bottom: 15
+          },
+          styles: {
+            font: "helvetica",
+            fontSize: 7,
+            cellPadding: 2,
+            overflow: "linebreak",
+            valign: "top",
+            lineColor: [80, 80, 80],
+            lineWidth: 0.15,
+            textColor: [0, 0, 0]
+          },
+          headStyles: {
+            fillColor: [230, 230, 230],
+            textColor: [0, 0, 0],
+            fontStyle: "bold",
+            halign: "center",
+            valign: "middle"
+          },
+          bodyStyles: {
+            valign: "top"
+          },
+          alternateRowStyles: {
+            fillColor: [248, 248, 248]
+          },
+          showHead: "everyPage",
+          rowPageBreak: "avoid",
+          pageBreak: "auto",
+          horizontalPageBreak: false,
+          didDrawPage: () => {
+            // KICHWA KINACHORUDIWA KWENYE KILA UKURASA
+            drawPageHeader();
+          }
+        });
+
+        currentY = doc.lastAutoTable.finalY + 10;
+
+        // TOA NAFASI KATI YA SEHEMU ZA RIPOTI
+        if (sectionIndex < report.sections.length - 1) {
+          currentY += 2;
+        }
+      });
+
+      // NAMBA ZA UKURASA KWENYE KILA UKURASA
+      const pageCount = doc.internal.getNumberOfPages();
+
+      for (let page = 1; page <= pageCount; page++) {
+        doc.setPage(page);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+
+        doc.text(
+          "EAGT NYAKIGONGO",
+          left,
+          pageHeight - 7
+        );
+
+        doc.text(
+          "Ukurasa " + page + " kati ya " + pageCount,
+          pageWidth - right,
+          pageHeight - 7,
+          { align: "right" }
+        );
+      }
+
+      // JINA LA FAILI LA PDF
+      const safeName = pdfText(report.title || "Ripoti")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+      const filename =
+        (safeName || "ripoti-eagt-nyakigongo") +
+        "-" +
+        today +
+        ".pdf";
+
+      doc.save(filename);
+
+    } catch (error) {
+      console.error("PDF generation error:", error);
+      alert(
+        "PDF imeshindwa kutengenezwa. Tafadhali jaribu tena. " +
+        (error?.message || "")
+      );
+    }
   }
 
   function makeSection(title, headers, reportRows) {
@@ -2247,7 +2436,7 @@ export default function App() {
         <p>Chagua ripoti unayotaka kuitoa kama PDF.</p>
 
         <button type="button" onClick={printMembersPDF}>
-          PDF 1: WASHIRIKA KWA IDARA
+          PAKUA PDF 1: WASHIRIKA KWA IDARA
         </button>
 
         <h3>PDF YA KILA IDARA KIVYAKE</h3>
@@ -2285,11 +2474,11 @@ export default function App() {
           onClick={printSingleDepartmentPDF}
           disabled={!selectedDepartmentReportId}
         >
-          PAKUA NA PRINT PDF YA IDARA
+          PAKUA PDF YA IDARA
         </button>
 
         <button type="button" onClick={printVisitorsPDF}>
-          PDF 2: ORODHA YA WAGENI
+          PAKUA PDF 2: ORODHA YA WAGENI
         </button>
 
         <label>
@@ -2302,11 +2491,11 @@ export default function App() {
         </label>
 
         <button type="button" onClick={printAttendancePDF}>
-          PDF 3: RIPOTI YA MAHUDHURIO
+          PAKUA PDF 3: RIPOTI YA MAHUDHURIO
         </button>
 
         <button type="button" onClick={printEventsPDF}>
-          PDF 4: RIPOTI YA MATUKIO
+          PAKUA PDF 4: RIPOTI YA MATUKIO
         </button>
 
         {pastor && (
@@ -2463,151 +2652,6 @@ export default function App() {
   // MWONEKANO MKUU
   return (
     <main className="app">
-      <style>{`
-        .print-area {
-          display: none;
-        }
-
-        @media print {
-          @page {
-            size: A4 landscape;
-            margin: 10mm;
-          }
-
-          html,
-          body {
-            width: 100% !important;
-            height: auto !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: white !important;
-            color: black !important;
-            overflow: visible !important;
-          }
-
-          body * {
-            visibility: hidden !important;
-          }
-
-          .print-area,
-          .print-area * {
-            visibility: visible !important;
-          }
-
-          .print-area {
-            display: block !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: white !important;
-            color: black !important;
-            font-family: Arial, sans-serif !important;
-            font-size: 10px !important;
-            line-height: 1.35 !important;
-            box-sizing: border-box !important;
-            overflow: visible !important;
-          }
-
-          .print-area h1 {
-            font-size: 18px !important;
-            margin: 0 0 5px !important;
-            text-align: center !important;
-            color: black !important;
-          }
-
-          .print-area h2 {
-            font-size: 15px !important;
-            margin: 5px 0 !important;
-            text-align: center !important;
-            color: black !important;
-          }
-
-          .print-area h3 {
-            font-size: 12px !important;
-            margin: 12px 0 6px !important;
-            text-align: center !important;
-            color: black !important;
-            break-after: avoid !important;
-            page-break-after: avoid !important;
-          }
-
-          .print-area p {
-            color: black !important;
-            text-align: center !important;
-            margin: 4px 0 8px !important;
-            overflow-wrap: anywhere !important;
-          }
-
-          .print-section {
-            display: block !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 0 18px !important;
-            padding: 0 !important;
-            break-inside: auto !important;
-            page-break-inside: auto !important;
-          }
-
-          .print-area table {
-            display: table !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            border-collapse: collapse !important;
-            border-spacing: 0 !important;
-            table-layout: fixed !important;
-            margin: 6px 0 12px !important;
-            font-size: 9px !important;
-            background: white !important;
-            page-break-inside: auto !important;
-          }
-
-          .print-area thead {
-            display: table-header-group !important;
-          }
-
-          .print-area tfoot {
-            display: table-footer-group !important;
-          }
-
-          .print-area tr {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
-
-          .print-area th,
-          .print-area td {
-            display: table-cell !important;
-            width: auto !important;
-            max-width: 100% !important;
-            padding: 5px 4px !important;
-            border: 1px solid black !important;
-            color: black !important;
-            text-align: left !important;
-            vertical-align: top !important;
-            white-space: normal !important;
-            overflow-wrap: anywhere !important;
-            word-break: break-word !important;
-            box-sizing: border-box !important;
-          }
-
-          .print-area th {
-            background: #eeeeee !important;
-            font-weight: bold !important;
-          }
-
-          .print-signature {
-            margin-top: 25px !important;
-            text-align: left !important;
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
-        }
-      `}</style>
-
       <header>
         <h1>EAGT NYAKIGONGO</h1>
         <p>MFUMO WA USIMAMIZI WA KANISA</p>
@@ -2731,53 +2775,6 @@ export default function App() {
       <footer>
         EAGT NYAKIGONGO © {new Date().getFullYear()}
       </footer>
-
-      {printReport && (
-        <div className="print-area">
-          <h1>EAGT NYAKIGONGO</h1>
-          <h2>{printReport.title}</h2>
-          <p>{printReport.subtitle}</p>
-          <p>Tarehe ya kutolewa: {today}</p>
-
-          {(printReport.sections || []).map((section, sectionIndex) => (
-            <div className="print-section" key={sectionIndex}>
-              <h3>{section.title}</h3>
-
-              <table>
-                <thead>
-                  <tr>
-                    {section.headers.map((header, index) => (
-                      <th key={index}>{header}</th>
-                    ))}
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {section.rows.length > 0 ? (
-                    section.rows.map((row, index) => (
-                      <tr key={index}>
-                        {row.map((cell, cellIndex) => (
-                          <td key={cellIndex}>{cell}</td>
-                        ))}
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={section.headers.length}>
-                        Hakuna taarifa zilizopatikana.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          ))}
-
-          <p className="print-signature">
-            Sahihi ya Mchungaji: __________________________
-          </p>
-        </div>
-      )}
     </main>
   );
 }

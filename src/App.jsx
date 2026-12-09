@@ -127,6 +127,91 @@ function pdfText(value) {
     .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "");
 }
 
+// KUBADILI HALI ZA SMS KUWA HALI SANIFU
+function normalizeSmsStatus(value) {
+  const status = String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+
+  if (
+    [
+      "delivered",
+      "delivery_success",
+      "success_delivered",
+      "successful_delivery",
+      "received",
+      "imefika",
+      "imewasilishwa"
+    ].includes(status)
+  ) {
+    return "delivered";
+  }
+
+  if (
+    [
+      "failed",
+      "failure",
+      "undelivered",
+      "rejected",
+      "expired",
+      "delivery_failed",
+      "not_delivered",
+      "imeshindwa"
+    ].includes(status)
+  ) {
+    return "failed";
+  }
+
+  if (
+    [
+      "sent",
+      "submitted",
+      "accepted",
+      "queued",
+      "sending",
+      "processing",
+      "pending",
+      "scheduled",
+      "enroute",
+      "in_progress"
+    ].includes(status)
+  ) {
+    return "sent";
+  }
+
+  return "unknown";
+}
+
+// MAELEZO YA HALI YA SMS KWA MTUMIAJI
+function getSmsStatusLabel(value) {
+  const status = normalizeSmsStatus(value);
+
+  if (status === "delivered") {
+    return "IMEFIKA — IMETHIBITISHWA";
+  }
+
+  if (status === "failed") {
+    return "IMESHINDWA KUFIKA";
+  }
+
+  if (status === "sent") {
+    return "IMETUMWA — HAIJATHIBITISHWA KUfIKA";
+  }
+
+  return "HAIJATHIBITISHWA";
+}
+
+function getSmsStatusColor(value) {
+  const status = normalizeSmsStatus(value);
+
+  if (status === "delivered") return "#15803d";
+  if (status === "failed") return "#b91c1c";
+  if (status === "sent") return "#b45309";
+
+  return "#64748b";
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -845,7 +930,20 @@ export default function App() {
         );
 
         if (!error && data?.success === true) {
-          status = "sent";
+          // SENT SI SAWA NA DELIVERED.
+          // HAPA TUNAHIFADHI SENT KWA SABABU UTHIBITISHO WA KUFIKA
+          // UTATOKA KWENYE DELIVERY REPORT YA SWALASMS.
+          status = normalizeSmsStatus(
+            data?.status ||
+            data?.message_status ||
+            data?.delivery_status ||
+            "sent"
+          );
+
+          if (status === "unknown") {
+            status = "sent";
+          }
+
           sent++;
         } else {
           failed++;
@@ -885,14 +983,36 @@ export default function App() {
     }
 
     alert(
-      "SMS zilizothibitishwa kuwa zimetumwa: " + sent +
-      "\nSMS zilizoshindwa au ambazo hazijathibitishwa: " + failed +
+      "SMS zilizopokelewa na mfumo wa kutuma: " + sent +
+      "\nSMS zilizoshindwa kutumwa: " + failed +
       (failed > 0
         ? "\nWalioshindwa wamebaki wamechaguliwa ili ujaribu tena."
-        : "\nUjumbe umetumwa kwa wote uliochagua.")
+        : "\nHali ya Imetumwa haimaanishi kuwa SMS imefika kwenye simu.")
     );
 
     await loadData();
+  }
+
+  // KUSASISHA HISTORIA YA SMS
+  async function refreshSmsHistory() {
+    setLoading(true);
+
+    const { data, error } = await supabase
+      .from("sms_history")
+      .select("*")
+      .order("sent_at", { ascending: false });
+
+    setLoading(false);
+
+    if (error) {
+      alert("Imeshindwa kusasisha historia ya SMS: " + error.message);
+      return;
+    }
+
+    setRows(previous => ({
+      ...previous,
+      sms_history: data || []
+    }));
   }
 
   // FIELDS ZA FOMU
@@ -1001,7 +1121,6 @@ export default function App() {
         );
       };
 
-      // KICHWA CHA RIPOTI KWENYE UKURASA WA KWANZA
       drawPageHeader();
 
       doc.setFontSize(7);
@@ -1036,7 +1155,6 @@ export default function App() {
 
         if (!headers.length) return;
 
-        // KAMA NAFASI IMEBAKI NDOGO, ANZA UKURASA MPYA
         if (currentY > pageHeight - 35) {
           doc.addPage();
           currentY = 27;
@@ -1096,20 +1214,17 @@ export default function App() {
           pageBreak: "auto",
           horizontalPageBreak: false,
           didDrawPage: () => {
-            // KICHWA KINACHORUDIWA KWENYE KILA UKURASA
             drawPageHeader();
           }
         });
 
         currentY = doc.lastAutoTable.finalY + 10;
 
-        // TOA NAFASI KATI YA SEHEMU ZA RIPOTI
         if (sectionIndex < report.sections.length - 1) {
           currentY += 2;
         }
       });
 
-      // NAMBA ZA UKURASA KWENYE KILA UKURASA
       const pageCount = doc.internal.getNumberOfPages();
 
       for (let page = 1; page <= pageCount; page++) {
@@ -1131,7 +1246,6 @@ export default function App() {
         );
       }
 
-      // JINA LA FAILI LA PDF
       const safeName = pdfText(report.title || "Ripoti")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
@@ -2193,6 +2307,24 @@ export default function App() {
       eligibleMembers.length > 0 &&
       selectedCount === eligibleMembers.length;
 
+    const smsHistory = rows.sms_history || [];
+
+    const deliveredCount = smsHistory.filter(
+      sms => normalizeSmsStatus(sms.status) === "delivered"
+    ).length;
+
+    const sentCount = smsHistory.filter(
+      sms => normalizeSmsStatus(sms.status) === "sent"
+    ).length;
+
+    const failedCount = smsHistory.filter(
+      sms => normalizeSmsStatus(sms.status) === "failed"
+    ).length;
+
+    const unknownCount = smsHistory.filter(
+      sms => normalizeSmsStatus(sms.status) === "unknown"
+    ).length;
+
     return (
       <>
         <h2>Ujumbe wa SMS</h2>
@@ -2365,20 +2497,95 @@ export default function App() {
           <p>Mchungaji pekee ndiye anayeruhusiwa kutuma SMS.</p>
         )}
 
-        <h3>Historia ya SMS</h3>
+        <h3>MUHTASARI WA HALI ZA SMS</h3>
 
-        {(rows.sms_history || []).map(sms => (
+        <div className="stats">
+          <article>
+            Zilizofika
+            <strong style={{ color: "#15803d" }}>
+              {deliveredCount}
+            </strong>
+          </article>
+
+          <article>
+            Zimetumwa, hazijathibitishwa
+            <strong style={{ color: "#b45309" }}>
+              {sentCount}
+            </strong>
+          </article>
+
+          <article>
+            Zimeshindwa
+            <strong style={{ color: "#b91c1c" }}>
+              {failedCount}
+            </strong>
+          </article>
+
+          <article>
+            Haijulikani
+            <strong>{unknownCount}</strong>
+          </article>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "10px"
+          }}
+        >
+          <h3>HISTORIA YA SMS</h3>
+
+          <button
+            type="button"
+            onClick={refreshSmsHistory}
+            disabled={loading}
+          >
+            {loading ? "INASASISHA..." : "SASISHA HISTORIA"}
+          </button>
+        </div>
+
+        <p>
+          Kumbuka: hali ya “Imetumwa” inamaanisha mfumo umepokea
+          uthibitisho wa kutuma. Haithibitishi kuwa SMS imefika kwenye
+          simu ya mpokeaji. Uthibitisho wa kufika hutegemea Delivery Report.
+        </p>
+
+        {smsHistory.map(sms => (
           <article className="record" key={sms.id}>
-            <p>{sms.phone}</p>
-            <p>{sms.message}</p>
             <p>
-              Hali: {sms.status === "sent"
-                ? "Imethibitishwa kuwa imetumwa"
-                : "Imeshindwa / Haijathibitishwa"}
+              <strong>Simu:</strong> {sms.phone}
             </p>
-            <small>{sms.sent_at}</small>
+
+            <p>
+              <strong>Ujumbe:</strong> {sms.message}
+            </p>
+
+            <p>
+              <strong>Hali:</strong>{" "}
+              <span
+                style={{
+                  color: getSmsStatusColor(sms.status),
+                  fontWeight: "bold"
+                }}
+              >
+                {getSmsStatusLabel(sms.status)}
+              </span>
+            </p>
+
+            <small>
+              {sms.sent_at
+                ? new Date(sms.sent_at).toLocaleString("sw-TZ")
+                : ""}
+            </small>
           </article>
         ))}
+
+        {!smsHistory.length && (
+          <p>Bado hakuna historia ya SMS.</p>
+        )}
       </>
     );
   }

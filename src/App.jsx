@@ -7,10 +7,7 @@ import "./App.css";
 
 function getLocalDate() {
   const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 const today = getLocalDate();
@@ -27,14 +24,19 @@ const pages = [
 ];
 
 const serviceTypes = [
-  "JUMATANO",
-  "IJUMAA",
-  "MKESHA",
-  "JUMAPILI",
-  "IBADA KUU",
-  "MAOMBI",
-  "MAFUNDISHO YA BIBLIA",
+  "JUMATANO", "IJUMAA", "MKESHA", "JUMAPILI",
+  "IBADA KUU", "MAOMBI", "MAFUNDISHO YA BIBLIA",
   "IBADA NYINGINE"
+];
+
+// SABABU ZA KUTOKUHUDHURIA
+const absenceReasons = [
+  "Ugonjwa",
+  "Safari",
+  "Dharura ya kifamilia",
+  "Majukumu ya kikazi",
+  "Ruhusa maalumu",
+  "Sababu nyingine"
 ];
 
 const configs = {
@@ -117,7 +119,6 @@ const empty = {
   }
 };
 
-// KUSAIDIA PDF KUSOMA HERUFI ZA MAELEZO
 function pdfText(value) {
   return String(value ?? "—")
     .replace(/[—–]/g, "-")
@@ -127,88 +128,43 @@ function pdfText(value) {
     .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "");
 }
 
-// KUBADILI HALI ZA SMS KUWA HALI SANIFU
 function normalizeSmsStatus(value) {
   const status = String(value || "")
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
 
-  if (
-    [
-      "delivered",
-      "delivery_success",
-      "success_delivered",
-      "successful_delivery",
-      "received",
-      "imefika",
-      "imewasilishwa"
-    ].includes(status)
-  ) {
-    return "delivered";
-  }
+  if ([
+    "delivered", "delivery_success", "success_delivered",
+    "successful_delivery", "received", "imefika", "imewasilishwa"
+  ].includes(status)) return "delivered";
 
-  if (
-    [
-      "failed",
-      "failure",
-      "undelivered",
-      "rejected",
-      "expired",
-      "delivery_failed",
-      "not_delivered",
-      "imeshindwa"
-    ].includes(status)
-  ) {
-    return "failed";
-  }
+  if ([
+    "failed", "failure", "undelivered", "rejected", "expired",
+    "delivery_failed", "not_delivered", "imeshindwa"
+  ].includes(status)) return "failed";
 
-  if (
-    [
-      "sent",
-      "submitted",
-      "accepted",
-      "queued",
-      "sending",
-      "processing",
-      "pending",
-      "scheduled",
-      "enroute",
-      "in_progress"
-    ].includes(status)
-  ) {
-    return "sent";
-  }
+  if ([
+    "sent", "submitted", "accepted", "queued", "sending",
+    "processing", "pending", "scheduled", "enroute", "in_progress"
+  ].includes(status)) return "sent";
 
   return "unknown";
 }
 
-// MAELEZO YA HALI YA SMS KWA MTUMIAJI
 function getSmsStatusLabel(value) {
   const status = normalizeSmsStatus(value);
-
-  if (status === "delivered") {
-    return "IMEFIKA — IMETHIBITISHWA";
-  }
-
-  if (status === "failed") {
-    return "IMESHINDWA KUFIKA";
-  }
-
-  if (status === "sent") {
-    return "IMETUMWA — HAIJATHIBITISHWA KUfIKA";
-  }
-
+  if (status === "delivered") return "IMEFIKA — IMETHIBITISHWA";
+  if (status === "failed") return "IMESHINDWA KUFIKA";
+  if (status === "sent") return "IMETUMWA — HAIJATHIBITISHWA KUFIKA";
   return "HAIJATHIBITISHWA";
 }
 
 function getSmsStatusColor(value) {
   const status = normalizeSmsStatus(value);
-
   if (status === "delivered") return "#15803d";
   if (status === "failed") return "#b91c1c";
   if (status === "sent") return "#b45309";
-
   return "#64748b";
 }
 
@@ -228,7 +184,6 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [smsBusy, setSmsBusy] = useState(false);
-
   const [selectedSmsMembers, setSelectedSmsMembers] = useState([]);
   const [smsSearch, setSmsSearch] = useState("");
 
@@ -245,6 +200,8 @@ export default function App() {
   const [attendanceDate, setAttendanceDate] = useState(today);
   const [attendanceType, setAttendanceType] = useState("JUMAPILI");
   const [attendanceChecks, setAttendanceChecks] = useState({});
+  const [attendanceReasons, setAttendanceReasons] = useState({});
+  const [attendanceNotes, setAttendanceNotes] = useState({});
   const [attendanceSaving, setAttendanceSaving] = useState(false);
 
   const [selectedDepartment, setSelectedDepartment] = useState(null);
@@ -262,19 +219,16 @@ export default function App() {
 
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
-
       if (error) {
         console.error("Session error:", error.message);
         return;
       }
-
       setUser(data.session?.user || null);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         setUser(session?.user || null);
-
         if (!session) {
           setProfile(null);
           setRows({});
@@ -289,11 +243,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (user?.id) {
-      loadProfile(user.id);
-    } else {
-      setProfile(null);
-    }
+    if (user?.id) loadProfile(user.id);
+    else setProfile(null);
   }, [user?.id]);
 
   async function loadProfile(userId) {
@@ -308,7 +259,6 @@ export default function App() {
       alert("Imeshindwa kusoma nafasi ya mtumiaji: " + error.message);
       return;
     }
-
     setProfile(data);
   }
 
@@ -322,11 +272,9 @@ export default function App() {
     }
 
     setPasswordBusy(true);
-
     const { error } = await supabase.auth.updateUser({
       password: newPassword
     });
-
     setPasswordBusy(false);
 
     if (error) {
@@ -337,7 +285,6 @@ export default function App() {
     setNewPassword("");
     setShowNewPassword(false);
     setShowPasswordPanel(false);
-
     alert("Nenosiri limebadilishwa kikamilifu.");
   }
 
@@ -358,20 +305,16 @@ export default function App() {
     const results = await Promise.all(
       tables.map(([table, orderColumn]) => {
         let query = supabase.from(table).select("*");
-
         if (orderColumn) {
           query = query.order(orderColumn, { ascending: false });
         }
-
         return query;
       })
     );
 
     const next = {};
-
     results.forEach((result, index) => {
       const table = tables[index][0];
-
       if (result.error) {
         console.error("Imeshindwa kusoma " + table, result.error.message);
         next[table] = [];
@@ -385,21 +328,23 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (user && profile) {
-      loadData();
-    }
+    if (user && profile) loadData();
   }, [user, profile]);
 
-  // KUJAZA MAHUDHURIO YALIYOPO
+  // KUJAZA MAHUDHURIO NA SABABU ZILIZOHIFADHIWA
   useEffect(() => {
     if (!Array.isArray(rows.members)) return;
 
     const checks = {};
+    const reasons = {};
+    const notes = {};
 
     rows.members
       .filter(member => member.is_active === true)
       .forEach(member => {
         checks[member.id] = false;
+        reasons[member.id] = "";
+        notes[member.id] = "";
       });
 
     (rows.attendance || [])
@@ -409,22 +354,40 @@ export default function App() {
       )
       .forEach(item => {
         checks[item.member_id] = item.attended === true;
+        reasons[item.member_id] = item.absence_reason || "";
+        notes[item.member_id] = item.absence_notes || "";
       });
 
     setAttendanceChecks(checks);
+    setAttendanceReasons(reasons);
+    setAttendanceNotes(notes);
   }, [rows.members, rows.attendance, attendanceDate, attendanceType]);
+
+  function updateAttendanceCheck(memberId, attended) {
+    setAttendanceChecks(previous => ({
+      ...previous,
+      [memberId]: attended
+    }));
+
+    if (attended) {
+      setAttendanceReasons(previous => ({
+        ...previous,
+        [memberId]: ""
+      }));
+      setAttendanceNotes(previous => ({
+        ...previous,
+        [memberId]: ""
+      }));
+    }
+  }
 
   async function login(e) {
     e.preventDefault();
-
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password
     });
-
-    if (error) {
-      alert("Imeshindwa kuingia: " + error.message);
-    }
+    if (error) alert("Imeshindwa kuingia: " + error.message);
   }
 
   async function logout() {
@@ -448,19 +411,14 @@ export default function App() {
 
     setEditing(row.id);
     const values = {};
-
     configs[tab].fields.forEach(([key]) => {
       values[key] = row[key] ?? "";
     });
-
     setDraft(values);
   }
 
   function updateField(key, value) {
-    setDraft(previous => ({
-      ...previous,
-      [key]: value
-    }));
+    setDraft(previous => ({ ...previous, [key]: value }));
   }
 
   // KUHIFADHI TAARIFA
@@ -477,18 +435,14 @@ export default function App() {
 
     config.fields.forEach(([key]) => {
       let value = draft[key];
-
       if (key === "is_active") {
         value = value === true || value === "true";
       }
-
       if (value === "") value = null;
       payload[key] = value;
     });
 
-    if (tab === "members" && !editing) {
-      payload.is_active = true;
-    }
+    if (tab === "members" && !editing) payload.is_active = true;
 
     if (
       (tab === "members" || tab === "visitors") &&
@@ -514,7 +468,6 @@ export default function App() {
     }
 
     setLoading(true);
-
     let result;
 
     if (editing) {
@@ -523,9 +476,7 @@ export default function App() {
         .update(payload)
         .eq("id", editing);
     } else {
-      result = await supabase
-        .from(config.table)
-        .insert(payload);
+      result = await supabase.from(config.table).insert(payload);
     }
 
     setLoading(false);
@@ -558,7 +509,6 @@ export default function App() {
     if (!window.confirm(confirmation)) return;
 
     let result;
-
     if (isDeactivation) {
       result = await supabase
         .from(config.table)
@@ -587,19 +537,15 @@ export default function App() {
       return;
     }
 
-    const confirmed = window.confirm(
+    if (!window.confirm(
       "Unataka kumrejesha mshirika huyu? Atakuwa mshirika hai tena."
-    );
-
-    if (!confirmed) return;
+    )) return;
 
     setLoading(true);
-
     const { error } = await supabase
       .from("members")
       .update({ is_active: true })
       .eq("id", id);
-
     setLoading(false);
 
     if (error) {
@@ -634,10 +580,7 @@ export default function App() {
       return;
     }
 
-    setDepartmentMemberIds(
-      (data || []).map(item => item.member_id)
-    );
-
+    setDepartmentMemberIds((data || []).map(item => item.member_id));
     setSelectedDepartment(department);
   }
 
@@ -646,9 +589,7 @@ export default function App() {
       secretary &&
       !pastor &&
       departmentMemberIds.includes(memberId)
-    ) {
-      return;
-    }
+    ) return;
 
     setDepartmentMemberIds(previous =>
       previous.includes(memberId)
@@ -660,24 +601,16 @@ export default function App() {
   function toggleAllDepartmentMembers(members) {
     const allSelected =
       members.length > 0 &&
-      members.every(member =>
-        departmentMemberIds.includes(member.id)
-      );
+      members.every(member => departmentMemberIds.includes(member.id));
 
     if (allSelected) {
       if (secretary && !pastor) return;
-
       setDepartmentMemberIds(previous =>
-        previous.filter(id =>
-          !members.some(member => member.id === id)
-        )
+        previous.filter(id => !members.some(member => member.id === id))
       );
     } else {
       setDepartmentMemberIds(previous => [
-        ...new Set([
-          ...previous,
-          ...members.map(member => member.id)
-        ])
+        ...new Set([...previous, ...members.map(member => member.id)])
       ]);
     }
   }
@@ -692,7 +625,6 @@ export default function App() {
     if (!selectedDepartment || departmentSaving) return;
 
     setDepartmentSaving(true);
-
     const departmentId = selectedDepartment.id;
 
     const { data: existing, error: readError } = await supabase
@@ -707,14 +639,8 @@ export default function App() {
     }
 
     const oldIds = (existing || []).map(item => item.member_id);
-
-    const toAdd = departmentMemberIds.filter(
-      id => !oldIds.includes(id)
-    );
-
-    const toRemove = oldIds.filter(
-      id => !departmentMemberIds.includes(id)
-    );
+    const toAdd = departmentMemberIds.filter(id => !oldIds.includes(id));
+    const toRemove = oldIds.filter(id => !departmentMemberIds.includes(id));
 
     if (toAdd.length > 0) {
       const records = toAdd.map(memberId => ({
@@ -749,21 +675,14 @@ export default function App() {
     }
 
     setDepartmentSaving(false);
-
-    alert(
-      "Washirika wa idara " +
-      selectedDepartment.name +
-      " wamehifadhiwa."
-    );
-
+    alert("Washirika wa idara " + selectedDepartment.name + " wamehifadhiwa.");
     setSelectedDepartment(null);
     setDepartmentMemberIds([]);
     setDepartmentSearch("");
-
     await loadData();
   }
 
-  // MAHUDHURIO
+  // MAHUDHURIO: KUHIFADHI PAMOJA NA SABABU ZA KUTOKUWEPO
   async function saveAllAttendance() {
     if (!pastor && !secretary) {
       alert("Huna ruhusa ya kuhifadhi mahudhurio.");
@@ -776,6 +695,28 @@ export default function App() {
 
     if (!members.length) {
       alert("Hakuna washirika hai.");
+      return;
+    }
+
+    // THIBITISHA KILA ASIYEKUWEPO ANA SABABU
+    const missingReason = members.find(member => {
+      if (attendanceChecks[member.id] === true) return false;
+      const reason = attendanceReasons[member.id];
+      if (!reason) return true;
+
+      return (
+        reason === "Sababu nyingine" &&
+        !(attendanceNotes[member.id] || "").trim()
+      );
+    });
+
+    if (missingReason) {
+      const reason = attendanceReasons[missingReason.id];
+      alert(
+        reason === "Sababu nyingine"
+          ? "Tafadhali andika maelezo ya sababu nyingine kwa " + missingReason.full_name + "."
+          : "Tafadhali chagua sababu ya kutokuwepo kwa " + missingReason.full_name + "."
+      );
       return;
     }
 
@@ -814,15 +755,27 @@ export default function App() {
       return;
     }
 
-    const records = members.map(member => ({
-      member_id: member.id,
-      service_date: attendanceDate,
-      service_type: attendanceType,
-      attended: attendanceChecks[member.id] === true
-    }));
+    const records = members.map(member => {
+      const attended = attendanceChecks[member.id] === true;
+      return {
+        member_id: member.id,
+        service_date: attendanceDate,
+        service_type: attendanceType,
+        attended,
+        absence_reason: attended
+          ? null
+          : (attendanceReasons[member.id] || null),
+        absence_notes: attended
+          ? null
+          : (
+              attendanceReasons[member.id] === "Sababu nyingine"
+                ? (attendanceNotes[member.id] || "").trim() || null
+                : null
+            )
+      };
+    });
 
     let result;
-
     if (pastor) {
       result = await supabase
         .from("attendance")
@@ -830,9 +783,7 @@ export default function App() {
           onConflict: "member_id,service_date,service_type"
         });
     } else {
-      result = await supabase
-        .from("attendance")
-        .insert(records);
+      result = await supabase.from("attendance").insert(records);
     }
 
     setAttendanceSaving(false);
@@ -842,7 +793,7 @@ export default function App() {
       return;
     }
 
-    alert("Mahudhurio yamehifadhiwa kikamilifu.");
+    alert("Mahudhurio na sababu za kutokuwepo zimehifadhiwa kikamilifu.");
     await loadData();
   }
 
@@ -868,8 +819,7 @@ export default function App() {
   }
 
   function selectAllSmsMembers() {
-    const members = getSmsEligibleMembers();
-    setSelectedSmsMembers(members.map(member => member.id));
+    setSelectedSmsMembers(getSmsEligibleMembers().map(member => member.id));
   }
 
   function clearSmsSelection() {
@@ -886,7 +836,6 @@ export default function App() {
     }
 
     const cleanMessage = message.trim();
-
     if (!cleanMessage) {
       alert("Tafadhali andika ujumbe wa SMS.");
       return;
@@ -902,15 +851,10 @@ export default function App() {
     }
 
     if (!window.confirm(
-      "Unataka kutuma SMS kwa washirika " +
-      members.length +
-      " uliochagua?"
-    )) {
-      return;
-    }
+      "Unataka kutuma SMS kwa washirika " + members.length + " uliochagua?"
+    )) return;
 
     setSmsBusy(true);
-
     let sent = 0;
     let failed = 0;
     const failedIds = [];
@@ -930,28 +874,18 @@ export default function App() {
         );
 
         if (!error && data?.success === true) {
-          // SENT SI SAWA NA DELIVERED.
-          // HAPA TUNAHIFADHI SENT KWA SABABU UTHIBITISHO WA KUFIKA
-          // UTATOKA KWENYE DELIVERY REPORT YA SWALASMS.
           status = normalizeSmsStatus(
             data?.status ||
             data?.message_status ||
             data?.delivery_status ||
             "sent"
           );
-
-          if (status === "unknown") {
-            status = "sent";
-          }
-
+          if (status === "unknown") status = "sent";
           sent++;
         } else {
           failed++;
           failedIds.push(member.id);
-          console.error(
-            "SMS imeshindwa kwa " + member.phone,
-            error || data
-          );
+          console.error("SMS imeshindwa kwa " + member.phone, error || data);
         }
       } catch (error) {
         failed++;
@@ -959,6 +893,7 @@ export default function App() {
         console.error("Hitilafu ya kutuma SMS:", error);
       }
 
+      // HISTORIA INAANDIKWA BAADA YA JARIBIO LA KUTUMA
       const { error: historyError } = await supabase
         .from("sms_history")
         .insert({
@@ -968,19 +903,14 @@ export default function App() {
         });
 
       if (historyError) {
-        console.error(
-          "Imeshindwa kuhifadhi historia ya SMS:",
-          historyError
-        );
+        console.error("Imeshindwa kuhifadhi historia ya SMS:", historyError);
       }
     }
 
     setSmsBusy(false);
     setSelectedSmsMembers(failedIds);
 
-    if (failed === 0) {
-      setMessage("");
-    }
+    if (failed === 0) setMessage("");
 
     alert(
       "SMS zilizopokelewa na mfumo wa kutuma: " + sent +
@@ -993,15 +923,12 @@ export default function App() {
     await loadData();
   }
 
-  // KUSASISHA HISTORIA YA SMS
   async function refreshSmsHistory() {
     setLoading(true);
-
     const { data, error } = await supabase
       .from("sms_history")
       .select("*")
       .order("sent_at", { ascending: false });
-
     setLoading(false);
 
     if (error) {
@@ -1009,10 +936,7 @@ export default function App() {
       return;
     }
 
-    setRows(previous => ({
-      ...previous,
-      sms_history: data || []
-    }));
+    setRows(previous => ({ ...previous, sms_history: data || [] }));
   }
 
   // FIELDS ZA FOMU
@@ -1061,20 +985,14 @@ export default function App() {
         <input
           type={type}
           value={value}
-          required={[
-            "full_name",
-            "name",
-            "event_name"
-          ].includes(key)}
+          required={["full_name", "name", "event_name"].includes(key)}
           onChange={e => updateField(key, e.target.value)}
         />
       </label>
     );
   }
 
-  // =====================================================
-  // PDF HALISI: KUTENGENEZA NA KUPAKUA MOJA KWA MOJA
-  // =====================================================
+  // PDF
   function printNow(report) {
     try {
       if (!report || !Array.isArray(report.sections)) {
@@ -1098,38 +1016,25 @@ export default function App() {
       const drawPageHeader = () => {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(13);
-        doc.text("EAGT NYAKIGONGO", pageWidth / 2, 9, {
-          align: "center"
-        });
-
+        doc.text("EAGT NYAKIGONGO", pageWidth / 2, 9, { align: "center" });
         doc.setFontSize(9);
         doc.text(pdfText(report.title), pageWidth / 2, 15, {
           align: "center",
           maxWidth: usableWidth
         });
-
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8);
-        doc.text(
-          pdfText(report.subtitle || ""),
-          pageWidth / 2,
-          20,
-          {
-            align: "center",
-            maxWidth: usableWidth
-          }
-        );
+        doc.text(pdfText(report.subtitle || ""), pageWidth / 2, 20, {
+          align: "center",
+          maxWidth: usableWidth
+        });
       };
 
       drawPageHeader();
-
       doc.setFontSize(7);
-      doc.text(
-        "Tarehe ya kutolewa: " + today,
-        pageWidth - right,
-        25,
-        { align: "right" }
-      );
+      doc.text("Tarehe ya kutolewa: " + today, pageWidth - right, 25, {
+        align: "right"
+      });
 
       let currentY = 30;
 
@@ -1137,21 +1042,12 @@ export default function App() {
         if (!section) return;
 
         const headers = (section.headers || []).map(pdfText);
-        const originalRows = Array.isArray(section.rows)
-          ? section.rows
-          : [];
-
+        const originalRows = Array.isArray(section.rows) ? section.rows : [];
         const body = originalRows.length
           ? originalRows.map(row =>
-              headers.map((_, index) =>
-                pdfText(row?.[index] ?? "—")
-              )
+              headers.map((_, index) => pdfText(row?.[index] ?? "—"))
             )
-          : [[
-              headers.length
-                ? "Hakuna taarifa zilizopatikana."
-                : "Hakuna taarifa zilizopatikana."
-            ]];
+          : [["Hakuna taarifa zilizopatikana."]];
 
         if (!headers.length) return;
 
@@ -1168,10 +1064,7 @@ export default function App() {
           usableWidth
         );
 
-        doc.text(titleLines, pageWidth / 2, currentY + 3, {
-          align: "center"
-        });
-
+        doc.text(titleLines, pageWidth / 2, currentY + 3, { align: "center" });
         currentY += Math.max(8, titleLines.length * 4 + 3);
 
         autoTable(doc, {
@@ -1180,12 +1073,7 @@ export default function App() {
           startY: currentY,
           theme: "grid",
           tableWidth: "auto",
-          margin: {
-            left,
-            right,
-            top: 27,
-            bottom: 15
-          },
+          margin: { left, right, top: 27, bottom: 15 },
           styles: {
             font: "helvetica",
             fontSize: 7,
@@ -1203,26 +1091,17 @@ export default function App() {
             halign: "center",
             valign: "middle"
           },
-          bodyStyles: {
-            valign: "top"
-          },
-          alternateRowStyles: {
-            fillColor: [248, 248, 248]
-          },
+          bodyStyles: { valign: "top" },
+          alternateRowStyles: { fillColor: [248, 248, 248] },
           showHead: "everyPage",
           rowPageBreak: "avoid",
           pageBreak: "auto",
           horizontalPageBreak: false,
-          didDrawPage: () => {
-            drawPageHeader();
-          }
+          didDrawPage: () => drawPageHeader()
         });
 
         currentY = doc.lastAutoTable.finalY + 10;
-
-        if (sectionIndex < report.sections.length - 1) {
-          currentY += 2;
-        }
+        if (sectionIndex < report.sections.length - 1) currentY += 2;
       });
 
       const pageCount = doc.internal.getNumberOfPages();
@@ -1231,13 +1110,7 @@ export default function App() {
         doc.setPage(page);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8);
-
-        doc.text(
-          "EAGT NYAKIGONGO",
-          left,
-          pageHeight - 7
-        );
-
+        doc.text("EAGT NYAKIGONGO", left, pageHeight - 7);
         doc.text(
           "Ukurasa " + page + " kati ya " + pageCount,
           pageWidth - right,
@@ -1251,14 +1124,9 @@ export default function App() {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "");
 
-      const filename =
-        (safeName || "ripoti-eagt-nyakigongo") +
-        "-" +
-        today +
-        ".pdf";
-
-      doc.save(filename);
-
+      doc.save(
+        (safeName || "ripoti-eagt-nyakigongo") + "-" + today + ".pdf"
+      );
     } catch (error) {
       console.error("PDF generation error:", error);
       alert(
@@ -1269,11 +1137,7 @@ export default function App() {
   }
 
   function makeSection(title, headers, reportRows) {
-    return {
-      title,
-      headers,
-      rows: reportRows
-    };
+    return { title, headers, rows: reportRows };
   }
 
   function getMemberDepartmentReport() {
@@ -1294,13 +1158,9 @@ export default function App() {
           (a.full_name || "").localeCompare(b.full_name || "")
         );
 
-      if (assignedMembers.length === 0) {
+      if (!assignedMembers.length) {
         reportRows.push([
-          department.name,
-          "—",
-          "Hakuna mshirika aliyesajiliwa",
-          "—",
-          "—"
+          department.name, "—", "Hakuna mshirika aliyesajiliwa", "—", "—"
         ]);
       } else {
         assignedMembers.forEach(member => {
@@ -1315,10 +1175,7 @@ export default function App() {
       }
     });
 
-    const assignedIds = new Set(
-      links.map(link => link.member_id)
-    );
-
+    const assignedIds = new Set(links.map(link => link.member_id));
     const unassigned = members
       .filter(member => !assignedIds.has(member.id))
       .sort((a, b) =>
@@ -1342,12 +1199,10 @@ export default function App() {
     );
   }
 
-  // RIPOTI YA IDARA MOJA PEKE YAKE
   function getSingleDepartmentReport(departmentId) {
     const department = (rows.departments || []).find(
       item => item.id === departmentId
     );
-
     if (!department) return null;
 
     const assignedIds = (rows.member_departments || [])
@@ -1356,8 +1211,7 @@ export default function App() {
 
     const departmentMembers = (rows.members || [])
       .filter(member =>
-        assignedIds.includes(member.id) &&
-        member.is_active === true
+        assignedIds.includes(member.id) && member.is_active === true
       )
       .sort((a, b) =>
         (a.full_name || "").localeCompare(b.full_name || "")
@@ -1384,10 +1238,7 @@ export default function App() {
     const department = (rows.departments || []).find(
       item => item.id === selectedDepartmentReportId
     );
-
-    const section = getSingleDepartmentReport(
-      selectedDepartmentReportId
-    );
+    const section = getSingleDepartmentReport(selectedDepartmentReportId);
 
     if (!department || !section) {
       alert("Idara haijapatikana.");
@@ -1420,6 +1271,7 @@ export default function App() {
     );
   }
 
+  // RIPOTI ZA MAHUDHURIO, PAMOJA NA SABABU ZA KUTOKUWEPO
   function getAttendanceReportSections() {
     const attendance = rows.attendance || [];
     const members = rows.members || [];
@@ -1445,18 +1297,12 @@ export default function App() {
 
       const session = sessionsMap.get(key);
       session.total++;
-
-      if (item.attended === true) {
-        session.present++;
-      } else {
-        session.absent++;
-      }
+      if (item.attended === true) session.present++;
+      else session.absent++;
     });
 
     const sessionRows = [...sessionsMap.values()]
-      .sort((a, b) =>
-        (b.date || "").localeCompare(a.date || "")
-      )
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
       .map((session, index) => [
         index + 1,
         session.date,
@@ -1472,9 +1318,7 @@ export default function App() {
     const sessions = [...new Set(
       attendance
         .filter(item => item.service_date <= today)
-        .map(item =>
-          item.service_date + "|" + item.service_type
-        )
+        .map(item => item.service_date + "|" + item.service_type)
     )];
 
     const individualRows = [...members]
@@ -1483,27 +1327,21 @@ export default function App() {
       )
       .map((member, index) => {
         const joinedOn = member.joined_on || "0000-00-00";
-
         const expectedSessions = sessions.filter(key => {
           const date = key.split("|")[0];
           return date >= joinedOn;
         });
-
         const expectedKeys = new Set(expectedSessions);
 
         const memberRecords = attendance.filter(item =>
           item.member_id === member.id &&
-          expectedKeys.has(
-            item.service_date + "|" + item.service_type
-          )
+          expectedKeys.has(item.service_date + "|" + item.service_type)
         );
 
         const attendedCount = memberRecords.filter(
           item => item.attended === true
         ).length;
-
         const expectedCount = expectedSessions.length;
-
         const percentage = expectedCount
           ? Math.round((attendedCount / expectedCount) * 100)
           : 0;
@@ -1518,31 +1356,48 @@ export default function App() {
         ];
       });
 
+    const absentRows = filtered
+      .filter(item => item.attended !== true)
+      .sort((a, b) =>
+        (b.service_date || "").localeCompare(a.service_date || "")
+      )
+      .map((item, index) => {
+        const member = members.find(m => m.id === item.member_id);
+        return [
+          index + 1,
+          member?.full_name || "Mshirika",
+          member?.member_number || "—",
+          item.service_date || "—",
+          item.service_type || "—",
+          item.absence_reason || "Haijaainishwa",
+          item.absence_notes || "—"
+        ];
+      });
+
     return [
       makeSection(
         "MUHTASARI WA MAHUDHURIO KWA IBADA",
         [
-          "Na.",
-          "Tarehe",
-          "Aina ya ibada",
-          "Walioandikishwa",
-          "Waliohudhuria",
-          "Hawakuhudhuria",
-          "Asilimia"
+          "Na.", "Tarehe", "Aina ya ibada", "Walioandikishwa",
+          "Waliohudhuria", "Hawakuhudhuria", "Asilimia"
         ],
         sessionRows
       ),
       makeSection(
         "MUHTASARI WA MAHUDHURIO KWA KILA MSHIRIKA",
         [
-          "Na.",
-          "Jina",
-          "Namba",
-          "Amehudhuria",
-          "Ibada zilizorekodiwa",
-          "Asilimia"
+          "Na.", "Jina", "Namba", "Amehudhuria",
+          "Ibada zilizorekodiwa", "Asilimia"
         ],
         individualRows
+      ),
+      makeSection(
+        "ORODHA YA WASIOHUDHURIA NA SABABU ZAO",
+        [
+          "Na.", "Jina la mshirika", "Namba", "Tarehe",
+          "Aina ya ibada", "Sababu ya kutokuwepo", "Maelezo"
+        ],
+        absentRows
       )
     ];
   }
@@ -1553,13 +1408,8 @@ export default function App() {
         (a.event_date || "").localeCompare(b.event_date || "")
       );
 
-    const completed = events.filter(
-      event => event.event_date < today
-    );
-
-    const upcoming = events.filter(
-      event => event.event_date >= today
-    );
+    const completed = events.filter(event => event.event_date < today);
+    const upcoming = events.filter(event => event.event_date >= today);
 
     const convert = list => list.map((event, index) => [
       index + 1,
@@ -1658,17 +1508,13 @@ export default function App() {
           item.service_date >= joinedOn &&
           item.service_date <= today
         )
-        .map(item =>
-          item.service_date + "|" + item.service_type
-        )
+        .map(item => item.service_date + "|" + item.service_type)
     );
 
     const attendedCount = attendance.filter(
       item => item.attended === true
     ).length;
-
     const expectedCount = sessions.size;
-
     const percentage = expectedCount
       ? Math.round((attendedCount / expectedCount) * 100)
       : 0;
@@ -1677,7 +1523,9 @@ export default function App() {
       index + 1,
       item.service_date || "—",
       item.service_type || "—",
-      item.attended ? "Amehudhuria" : "Hakuhudhuria"
+      item.attended ? "Amehudhuria" : "Hakuhudhuria",
+      item.attended ? "—" : (item.absence_reason || "Haijaainishwa"),
+      item.attended ? "—" : (item.absence_notes || "—")
     ]);
 
     printNow({
@@ -1691,7 +1539,10 @@ export default function App() {
       sections: [
         makeSection(
           "MAHUDHURIO YA MSHIRIKA",
-          ["Na.", "Tarehe", "Aina ya ibada", "Hali"],
+          [
+            "Na.", "Tarehe", "Aina ya ibada", "Hali",
+            "Sababu ya kutokuwepo", "Maelezo"
+          ],
           reportRows
         )
       ]
@@ -1732,9 +1583,7 @@ export default function App() {
             onChange={e => setAttendanceType(e.target.value)}
           >
             {serviceTypes.map(type => (
-              <option key={type} value={type}>
-                {type}
-              </option>
+              <option key={type} value={type}>{type}</option>
             ))}
           </select>
         </label>
@@ -1744,12 +1593,10 @@ export default function App() {
             Washirika wote
             <strong>{members.length}</strong>
           </article>
-
           <article>
             Waliohudhuria
             <strong>{presentCount}</strong>
           </article>
-
           <article>
             Wasiokuwepo
             <strong>{absentCount}</strong>
@@ -1757,51 +1604,116 @@ export default function App() {
         </div>
 
         <h3>WEKA TIKI KWA WALIOHUDHURIA</h3>
-
         <p>
-          Weka tiki kwenye kisanduku cha kila mshirika aliyefika ibadani.
-          Wasiowekwa tiki watahesabiwa kuwa hawakuhudhuria.
+          Weka tiki kwa aliyefika ibadani. Kwa ambaye hakufika,
+          ondoa tiki kisha chagua sababu ya kutokuwepo.
         </p>
 
         <div className="record-list">
-          {members.map((member, index) => (
-            <label
-              key={member.id}
-              className="record attendance-member"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "12px",
-                padding: "12px",
-                cursor: "pointer"
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={attendanceChecks[member.id] === true}
-                onChange={e => setAttendanceChecks(previous => ({
-                  ...previous,
-                  [member.id]: e.target.checked
-                }))}
-                style={{
-                  width: "24px",
-                  height: "24px",
-                  flexShrink: 0
-                }}
-              />
+          {members.map((member, index) => {
+            const attended = attendanceChecks[member.id] === true;
+            const reason = attendanceReasons[member.id] || "";
 
-              <span>
-                {index + 1}. {member.full_name}
-                {member.member_number
-                  ? " — " + member.member_number
-                  : ""}
-              </span>
-            </label>
-          ))}
+            return (
+              <article
+                key={member.id}
+                className="record attendance-member"
+                style={{ padding: "12px", marginBottom: "10px" }}
+              >
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "12px",
+                    cursor: "pointer"
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={attended}
+                    onChange={e =>
+                      updateAttendanceCheck(member.id, e.target.checked)
+                    }
+                    style={{
+                      width: "24px",
+                      height: "24px",
+                      flexShrink: 0
+                    }}
+                  />
 
-          {!members.length && (
-            <p>Hakuna washirika hai waliopatikana.</p>
-          )}
+                  <strong>
+                    {index + 1}. {member.full_name}
+                    {member.member_number
+                      ? " — " + member.member_number
+                      : ""}
+                  </strong>
+                </label>
+
+                {!attended && (
+                  <div style={{ marginTop: "12px", marginLeft: "36px" }}>
+                    <label>
+                      Sababu ya kutokuwepo
+                      <select
+                        value={reason}
+                        onChange={e => {
+                          const value = e.target.value;
+                          setAttendanceReasons(previous => ({
+                            ...previous,
+                            [member.id]: value
+                          }));
+
+                          if (value !== "Sababu nyingine") {
+                            setAttendanceNotes(previous => ({
+                              ...previous,
+                              [member.id]: ""
+                            }));
+                          }
+                        }}
+                        required
+                        style={{
+                          display: "block",
+                          width: "100%",
+                          boxSizing: "border-box",
+                          marginTop: "6px"
+                        }}
+                      >
+                        <option value="">-- Chagua sababu --</option>
+                        {absenceReasons.map(item => (
+                          <option key={item} value={item}>{item}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {reason === "Sababu nyingine" && (
+                      <label style={{ display: "block", marginTop: "10px" }}>
+                        Eleza sababu nyingine
+                        <textarea
+                          value={attendanceNotes[member.id] || ""}
+                          onChange={e =>
+                            setAttendanceNotes(previous => ({
+                              ...previous,
+                              [member.id]: e.target.value
+                            }))
+                          }
+                          placeholder="Andika maelezo ya sababu..."
+                          required
+                          rows={3}
+                          style={{
+                            display: "block",
+                            width: "100%",
+                            boxSizing: "border-box",
+                            marginTop: "6px"
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+
+          {!members.length && <p>Hakuna washirika hai waliopatikana.</p>}
         </div>
 
         {(pastor || secretary) && (
@@ -1864,7 +1776,6 @@ export default function App() {
               Washirika waliochaguliwa
               <strong>{departmentMemberIds.length}</strong>
             </article>
-
             <article>
               Washirika wanaoonekana
               <strong>{members.length}</strong>
@@ -1899,14 +1810,12 @@ export default function App() {
               onChange={() => toggleAllDepartmentMembers(members)}
               disabled={secretary && !pastor}
             />
-
             <strong>CHAGUA WOTE WALIOONYESHWA</strong>
           </label>
 
           <div className="record-list">
             {members.map((member, index) => {
-              const alreadyAssigned =
-                departmentMemberIds.includes(member.id);
+              const alreadyAssigned = departmentMemberIds.includes(member.id);
 
               return (
                 <label
@@ -1924,21 +1833,16 @@ export default function App() {
                     type="checkbox"
                     checked={alreadyAssigned}
                     onChange={() => toggleDepartmentMember(member.id)}
-                    disabled={
-                      secretary && !pastor && alreadyAssigned
-                    }
+                    disabled={secretary && !pastor && alreadyAssigned}
                     style={{
                       width: "22px",
                       height: "22px",
                       flexShrink: 0
                     }}
                   />
-
                   <span>
                     {index + 1}. {member.full_name}
-                    {member.member_number
-                      ? " — " + member.member_number
-                      : ""}
+                    {member.member_number ? " — " + member.member_number : ""}
                     {alreadyAssigned && secretary && !pastor
                       ? " (Tayari yupo)"
                       : ""}
@@ -1947,9 +1851,7 @@ export default function App() {
               );
             })}
 
-            {!members.length && (
-              <p>Hakuna washirika hai waliopatikana.</p>
-            )}
+            {!members.length && <p>Hakuna washirika hai waliopatikana.</p>}
           </div>
 
           <button
@@ -1967,33 +1869,20 @@ export default function App() {
 
     const filtered = data.filter(row => {
       if (tab === "members") {
-        if (
-          memberStatusFilter === "active" &&
-          row.is_active !== true
-        ) {
+        if (memberStatusFilter === "active" && row.is_active !== true) {
           return false;
         }
-
-        if (
-          memberStatusFilter === "inactive" &&
-          row.is_active !== false
-        ) {
+        if (memberStatusFilter === "inactive" && row.is_active !== false) {
           return false;
         }
       }
 
-      return JSON.stringify(row)
-        .toLowerCase()
-        .includes(search.toLowerCase());
+      return JSON.stringify(row).toLowerCase().includes(search.toLowerCase());
     });
 
     const allMembers = rows.members || [];
-    const activeMembers = allMembers.filter(
-      member => member.is_active === true
-    );
-    const inactiveMembers = allMembers.filter(
-      member => member.is_active === false
-    );
+    const activeMembers = allMembers.filter(m => m.is_active === true);
+    const inactiveMembers = allMembers.filter(m => m.is_active === false);
 
     return (
       <>
@@ -2023,19 +1912,13 @@ export default function App() {
                 style={{
                   minWidth: 0,
                   padding: "12px 5px",
-                  background: memberStatusFilter === "active"
-                    ? "#15803d"
-                    : "#ffffff",
-                  color: memberStatusFilter === "active"
-                    ? "#ffffff"
-                    : "#166534",
+                  background: memberStatusFilter === "active" ? "#15803d" : "#ffffff",
+                  color: memberStatusFilter === "active" ? "#ffffff" : "#166534",
                   border: "1px solid #15803d",
                   fontWeight: "bold"
                 }}
               >
-                WALIO HAI
-                <br />
-                ({activeMembers.length})
+                WALIO HAI<br />({activeMembers.length})
               </button>
 
               <button
@@ -2044,19 +1927,13 @@ export default function App() {
                 style={{
                   minWidth: 0,
                   padding: "12px 5px",
-                  background: memberStatusFilter === "inactive"
-                    ? "#b91c1c"
-                    : "#ffffff",
-                  color: memberStatusFilter === "inactive"
-                    ? "#ffffff"
-                    : "#991b1b",
+                  background: memberStatusFilter === "inactive" ? "#b91c1c" : "#ffffff",
+                  color: memberStatusFilter === "inactive" ? "#ffffff" : "#991b1b",
                   border: "1px solid #b91c1c",
                   fontWeight: "bold"
                 }}
               >
-                WALIOZIMWA
-                <br />
-                ({inactiveMembers.length})
+                WALIOZIMWA<br />({inactiveMembers.length})
               </button>
 
               <button
@@ -2065,19 +1942,13 @@ export default function App() {
                 style={{
                   minWidth: 0,
                   padding: "12px 5px",
-                  background: memberStatusFilter === "all"
-                    ? "#1d4ed8"
-                    : "#ffffff",
-                  color: memberStatusFilter === "all"
-                    ? "#ffffff"
-                    : "#1e40af",
+                  background: memberStatusFilter === "all" ? "#1d4ed8" : "#ffffff",
+                  color: memberStatusFilter === "all" ? "#ffffff" : "#1e40af",
                   border: "1px solid #1d4ed8",
                   fontWeight: "bold"
                 }}
               >
-                WOTE
-                <br />
-                ({allMembers.length})
+                WOTE<br />({allMembers.length})
               </button>
             </div>
 
@@ -2098,9 +1969,7 @@ export default function App() {
         />
 
         {(pastor || secretary) && !editing && (
-          <button type="button" onClick={startNew}>
-            + Ongeza taarifa
-          </button>
+          <button type="button" onClick={startNew}>+ Ongeza taarifa</button>
         )}
 
         {Object.keys(draft).length > 0 && (
@@ -2134,9 +2003,7 @@ export default function App() {
                 <>
                   <h3>{row.name}</h3>
                   <p>{row.description || "Hakuna maelezo."}</p>
-                  <p>
-                    Hali: {row.is_active ? "Hai" : "Haifanyi kazi"}
-                  </p>
+                  <p>Hali: {row.is_active ? "Hai" : "Haifanyi kazi"}</p>
 
                   {(pastor || secretary) && (
                     <button
@@ -2170,15 +2037,11 @@ export default function App() {
                   <p style={{ color: "#b91c1c", fontWeight: "bold" }}>
                     MSHIRIKA AMEZIMWA
                   </p>
-
                   <button
                     type="button"
                     onClick={() => restoreMember(row.id)}
                     disabled={loading}
-                    style={{
-                      background: "#15803d",
-                      color: "#ffffff"
-                    }}
+                    style={{ background: "#15803d", color: "#ffffff" }}
                   >
                     REJESHA MSHIRIKA
                   </button>
@@ -2187,29 +2050,18 @@ export default function App() {
 
               {pastor && !(tab === "members" && row.is_active === false) && (
                 <div className="actions">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(row)}
-                  >
+                  <button type="button" onClick={() => startEdit(row)}>
                     Hariri
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => deleteRecord(row.id)}
-                  >
-                    {tab === "members" || tab === "departments"
-                      ? "Zima"
-                      : "Futa"}
+                  <button type="button" onClick={() => deleteRecord(row.id)}>
+                    {tab === "members" || tab === "departments" ? "Zima" : "Futa"}
                   </button>
                 </div>
               )}
             </article>
           ))}
 
-          {!filtered.length && (
-            <p>Hakuna taarifa zilizopatikana.</p>
-          )}
+          {!filtered.length && <p>Hakuna taarifa zilizopatikana.</p>}
         </div>
       </>
     );
@@ -2219,14 +2071,11 @@ export default function App() {
   function renderDashboard() {
     const events = (rows.church_events || [])
       .filter(event => event.event_date >= today)
-      .sort((a, b) =>
-        a.event_date.localeCompare(b.event_date)
-      );
+      .sort((a, b) => a.event_date.localeCompare(b.event_date));
 
     const activeMembers = (rows.members || []).filter(
       member => member.is_active === true
     );
-
     const inactiveMembers = (rows.members || []).filter(
       member => member.is_active === false
     );
@@ -2240,32 +2089,26 @@ export default function App() {
             Washirika wote
             <strong>{(rows.members || []).length}</strong>
           </article>
-
           <article>
             Washirika hai
             <strong>{activeMembers.length}</strong>
           </article>
-
           <article>
             Washirika waliozimwa
             <strong>{inactiveMembers.length}</strong>
           </article>
-
           <article>
             Wageni
             <strong>{(rows.visitors || []).length}</strong>
           </article>
-
           <article>
             Idara
             <strong>{(rows.departments || []).length}</strong>
           </article>
-
           <article>
             Mahudhurio
             <strong>{(rows.attendance || []).length}</strong>
           </article>
-
           <article>
             Matukio
             <strong>{(rows.church_events || []).length}</strong>
@@ -2295,7 +2138,6 @@ export default function App() {
       const name = (member.full_name || "").toLowerCase();
       const phone = String(member.phone || "");
       const term = smsSearch.trim().toLowerCase();
-
       return name.includes(term) || phone.includes(term);
     });
 
@@ -2312,15 +2154,12 @@ export default function App() {
     const deliveredCount = smsHistory.filter(
       sms => normalizeSmsStatus(sms.status) === "delivered"
     ).length;
-
     const sentCount = smsHistory.filter(
       sms => normalizeSmsStatus(sms.status) === "sent"
     ).length;
-
     const failedCount = smsHistory.filter(
       sms => normalizeSmsStatus(sms.status) === "failed"
     ).length;
-
     const unknownCount = smsHistory.filter(
       sms => normalizeSmsStatus(sms.status) === "unknown"
     ).length;
@@ -2338,7 +2177,6 @@ export default function App() {
                 Washirika wenye simu
                 <strong>{eligibleMembers.length}</strong>
               </article>
-
               <article>
                 Waliochaguliwa
                 <strong>{selectedCount}</strong>
@@ -2346,8 +2184,7 @@ export default function App() {
             </div>
 
             <p>
-              Weka tiki kwa mshirika mmoja au zaidi. Unaweza pia
-              kuchagua washirika wote.
+              Weka tiki kwa mshirika mmoja au zaidi. Unaweza pia kuchagua washirika wote.
             </p>
 
             <input
@@ -2372,7 +2209,6 @@ export default function App() {
               >
                 CHAGUA WOTE
               </button>
-
               <button
                 type="button"
                 onClick={clearSmsSelection}
@@ -2396,20 +2232,12 @@ export default function App() {
                 type="checkbox"
                 checked={allSelected}
                 onChange={() => {
-                  if (allSelected) {
-                    clearSmsSelection();
-                  } else {
-                    selectAllSmsMembers();
-                  }
+                  if (allSelected) clearSmsSelection();
+                  else selectAllSmsMembers();
                 }}
                 disabled={smsBusy || eligibleMembers.length === 0}
-                style={{
-                  width: "22px",
-                  height: "22px",
-                  flexShrink: 0
-                }}
+                style={{ width: "22px", height: "22px", flexShrink: 0 }}
               />
-
               <strong>CHAGUA WASHIRIKA WOTE</strong>
             </label>
 
@@ -2431,13 +2259,8 @@ export default function App() {
                     checked={selectedSmsMembers.includes(member.id)}
                     onChange={() => toggleSmsMember(member.id)}
                     disabled={smsBusy}
-                    style={{
-                      width: "23px",
-                      height: "23px",
-                      flexShrink: 0
-                    }}
+                    style={{ width: "23px", height: "23px", flexShrink: 0 }}
                   />
-
                   <span>
                     <strong>
                       {index + 1}. {member.full_name || "Bila jina"}
@@ -2470,23 +2293,13 @@ export default function App() {
             />
 
             <p>
-              SMS zitatumwa kwa washirika
-              <strong> {selectedCount} </strong>
-              uliochagua.
+              SMS zitatumwa kwa washirika <strong>{selectedCount}</strong> uliochagua.
             </p>
 
             <button
               type="submit"
-              disabled={
-                smsBusy ||
-                selectedCount === 0 ||
-                !message.trim()
-              }
-              style={{
-                width: "100%",
-                minHeight: "50px",
-                fontSize: "16px"
-              }}
+              disabled={smsBusy || selectedCount === 0 || !message.trim()}
+              style={{ width: "100%", minHeight: "50px", fontSize: "16px" }}
             >
               {smsBusy
                 ? "INATUMA SMS, SUBIRI..."
@@ -2502,25 +2315,16 @@ export default function App() {
         <div className="stats">
           <article>
             Zilizofika
-            <strong style={{ color: "#15803d" }}>
-              {deliveredCount}
-            </strong>
+            <strong style={{ color: "#15803d" }}>{deliveredCount}</strong>
           </article>
-
           <article>
             Zimetumwa, hazijathibitishwa
-            <strong style={{ color: "#b45309" }}>
-              {sentCount}
-            </strong>
+            <strong style={{ color: "#b45309" }}>{sentCount}</strong>
           </article>
-
           <article>
             Zimeshindwa
-            <strong style={{ color: "#b91c1c" }}>
-              {failedCount}
-            </strong>
+            <strong style={{ color: "#b91c1c" }}>{failedCount}</strong>
           </article>
-
           <article>
             Haijulikani
             <strong>{unknownCount}</strong>
@@ -2537,7 +2341,6 @@ export default function App() {
           }}
         >
           <h3>HISTORIA YA SMS</h3>
-
           <button
             type="button"
             onClick={refreshSmsHistory}
@@ -2548,21 +2351,15 @@ export default function App() {
         </div>
 
         <p>
-          Kumbuka: hali ya “Imetumwa” inamaanisha mfumo umepokea
-          uthibitisho wa kutuma. Haithibitishi kuwa SMS imefika kwenye
-          simu ya mpokeaji. Uthibitisho wa kufika hutegemea Delivery Report.
+          Kumbuka: hali ya “Imetumwa” inamaanisha mfumo umepokea uthibitisho
+          wa kutuma. Haithibitishi kuwa SMS imefika kwenye simu ya mpokeaji.
+          Uthibitisho wa kufika hutegemea Delivery Report.
         </p>
 
         {smsHistory.map(sms => (
           <article className="record" key={sms.id}>
-            <p>
-              <strong>Simu:</strong> {sms.phone}
-            </p>
-
-            <p>
-              <strong>Ujumbe:</strong> {sms.message}
-            </p>
-
+            <p><strong>Simu:</strong> {sms.phone}</p>
+            <p><strong>Ujumbe:</strong> {sms.message}</p>
             <p>
               <strong>Hali:</strong>{" "}
               <span
@@ -2574,7 +2371,6 @@ export default function App() {
                 {getSmsStatusLabel(sms.status)}
               </span>
             </p>
-
             <small>
               {sms.sent_at
                 ? new Date(sms.sent_at).toLocaleString("sw-TZ")
@@ -2583,9 +2379,7 @@ export default function App() {
           </article>
         ))}
 
-        {!smsHistory.length && (
-          <p>Bado hakuna historia ya SMS.</p>
-        )}
+        {!smsHistory.length && <p>Bado hakuna historia ya SMS.</p>}
       </>
     );
   }
@@ -2610,29 +2404,24 @@ export default function App() {
             Washirika
             <strong>{members.length}</strong>
           </article>
-
           <article>
             Washirika hai
             <strong>{members.filter(m => m.is_active === true).length}</strong>
           </article>
-
           <article>
             Washirika waliozimwa
             <strong>{members.filter(m => m.is_active === false).length}</strong>
           </article>
-
           <article>
             Wageni
             <strong>{visitors.length}</strong>
           </article>
-
           <article>
             Waliohudhuria
             <strong>
               {filteredAttendance.filter(a => a.attended === true).length}
             </strong>
           </article>
-
           <article>
             Matukio
             <strong>{events.length}</strong>
@@ -2647,7 +2436,6 @@ export default function App() {
         </button>
 
         <h3>PDF YA KILA IDARA KIVYAKE</h3>
-
         <p>
           Chagua idara unayotaka kutoa orodha ya washirika wake.
           Ripoti hii itakuwa ya idara moja tu kwa kila PDF.
@@ -2657,17 +2445,12 @@ export default function App() {
           Chagua idara
           <select
             value={selectedDepartmentReportId}
-            onChange={e =>
-              setSelectedDepartmentReportId(e.target.value)
-            }
+            onChange={e => setSelectedDepartmentReportId(e.target.value)}
           >
             <option value="">-- Chagua idara --</option>
-
             {(rows.departments || [])
               .filter(department => department.is_active === true)
-              .sort((a, b) =>
-                (a.name || "").localeCompare(b.name || "")
-              )
+              .sort((a, b) => (a.name || "").localeCompare(b.name || ""))
               .map(department => (
                 <option key={department.id} value={department.id}>
                   {department.name}
@@ -2698,7 +2481,7 @@ export default function App() {
         </label>
 
         <button type="button" onClick={printAttendancePDF}>
-          PAKUA PDF 3: RIPOTI YA MAHUDHURIO
+          PAKUA PDF 3: RIPOTI YA MAHUDHURIO NA SABABU
         </button>
 
         <button type="button" onClick={printEventsPDF}>
@@ -2708,10 +2491,7 @@ export default function App() {
         {pastor && (
           <>
             <h3>RIPOTI KUU YA MCHUNGAJI</h3>
-            <p>
-              Ripoti hii ina washirika, wageni, mahudhurio na matukio.
-            </p>
-
+            <p>Ripoti hii ina washirika, wageni, mahudhurio na matukio.</p>
             <button type="button" onClick={printMasterPDF}>
               PAKUA PDF KUU YA KANISA
             </button>
@@ -2729,7 +2509,6 @@ export default function App() {
             onChange={e => setSelectedMemberId(e.target.value)}
           >
             <option value="">-- Chagua mshirika --</option>
-
             {members
               .filter(member => member.is_active === true)
               .sort((a, b) =>
@@ -2738,34 +2517,44 @@ export default function App() {
               .map(member => (
                 <option key={member.id} value={member.id}>
                   {member.full_name}
-                  {member.member_number
-                    ? " - " + member.member_number
-                    : ""}
+                  {member.member_number ? " - " + member.member_number : ""}
                 </option>
               ))}
           </select>
         </label>
 
-        <button
-          type="button"
-          onClick={printIndividualAttendance}
-        >
+        <button type="button" onClick={printIndividualAttendance}>
           PAKUA PDF YA MAHUDHURIO YAKE
         </button>
 
         <h3>Muhtasari wa mahudhurio</h3>
 
-        {filteredAttendance.map(item => (
-          <p key={item.id}>
-            {(members.find(m => m.id === item.member_id)?.full_name || "Mshirika")}
-            {" — "}
-            {item.service_date}
-            {" — "}
-            {item.service_type}
-            {" — "}
-            {item.attended ? "Amehudhuria" : "Hakuhudhuria"}
-          </p>
-        ))}
+        {filteredAttendance.map(item => {
+          const member = members.find(m => m.id === item.member_id);
+          return (
+            <article className="record" key={item.id}>
+              <p>
+                <strong>{member?.full_name || "Mshirika"}</strong>
+                {" — "}
+                {item.service_date}
+                {" — "}
+                {item.service_type}
+              </p>
+              <p>
+                {item.attended ? "Amehudhuria" : "Hakuhudhuria"}
+              </p>
+              {!item.attended && (
+                <p>
+                  <strong>Sababu:</strong>{" "}
+                  {item.absence_reason || "Haijaainishwa"}
+                  {item.absence_notes
+                    ? " — " + item.absence_notes
+                    : ""}
+                </p>
+              )}
+            </article>
+          );
+        })}
       </div>
     );
   }
@@ -2826,11 +2615,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowPassword(value => !value)}
-              style={{
-                width: "100%",
-                minHeight: "48px",
-                fontSize: "16px"
-              }}
+              style={{ width: "100%", minHeight: "48px", fontSize: "16px" }}
             >
               {showPassword ? "FICHA PASSWORD" : "ONYESHA PASSWORD"}
             </button>
@@ -2852,9 +2637,7 @@ export default function App() {
     );
   }
 
-  if (!profile) {
-    return <p>Inapakia taarifa za mtumiaji...</p>;
-  }
+  if (!profile) return <p>Inapakia taarifa za mtumiaji...</p>;
 
   // MWONEKANO MKUU
   return (
@@ -2872,20 +2655,15 @@ export default function App() {
             setShowNewPassword(false);
           }}
         >
-          {showPasswordPanel
-            ? "FUNGA BADILI PASSWORD"
-            : "BADILI PASSWORD"}
+          {showPasswordPanel ? "FUNGA BADILI PASSWORD" : "BADILI PASSWORD"}
         </button>
 
-        <button type="button" onClick={logout}>
-          TOKA
-        </button>
+        <button type="button" onClick={logout}>TOKA</button>
       </header>
 
       {showPasswordPanel && (
         <section className="record-form">
           <h2>BADILI PASSWORD</h2>
-
           <p>
             Weka nenosiri jipya la akaunti yako. Nenosiri lazima liwe
             na angalau herufi au namba 6.
@@ -2915,19 +2693,13 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() =>
-                setShowNewPassword(value => !value)
-              }
+              onClick={() => setShowNewPassword(value => !value)}
             >
-              {showNewPassword
-                ? "FICHA PASSWORD"
-                : "ONYESHA PASSWORD"}
+              {showNewPassword ? "FICHA PASSWORD" : "ONYESHA PASSWORD"}
             </button>
 
             <button type="submit" disabled={passwordBusy}>
-              {passwordBusy
-                ? "INABADILI..."
-                : "HIFADHI PASSWORD MPYA"}
+              {passwordBusy ? "INABADILI..." : "HIFADHI PASSWORD MPYA"}
             </button>
 
             <button
@@ -2967,15 +2739,10 @@ export default function App() {
 
       <section>
         {tab === "dashboard" && renderDashboard()}
-
         {tab === "attendance" && renderAttendancePage()}
-
         {configs[tab] && renderFormPage()}
-
         {tab === "sms" && renderSMSPage()}
-
         {tab === "reports" && renderReports()}
-
         {loading && <p>Inapakia taarifa...</p>}
       </section>
 

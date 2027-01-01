@@ -1,5 +1,4 @@
-
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -29,7 +28,6 @@ const serviceTypes = [
   "IBADA NYINGINE"
 ];
 
-// SABABU ZA KUTOKUHUDHURIA
 const absenceReasons = [
   "Ugonjwa",
   "Safari",
@@ -204,6 +202,9 @@ export default function App() {
   const [attendanceNotes, setAttendanceNotes] = useState({});
   const [attendanceSaving, setAttendanceSaving] = useState(false);
 
+  // Huzuia tiki zilizohifadhiwa kurudi baada ya kuhifadhi.
+  const attendanceSkipHydration = useRef(false);
+
   const [selectedDepartment, setSelectedDepartment] = useState(null);
   const [departmentMemberIds, setDepartmentMemberIds] = useState([]);
   const [departmentSearch, setDepartmentSearch] = useState("");
@@ -335,6 +336,12 @@ export default function App() {
   useEffect(() => {
     if (!Array.isArray(rows.members)) return;
 
+    // Baada ya kuhifadhi, usirudishe tiki za zamani kwenye fomu.
+    if (attendanceSkipHydration.current) {
+      attendanceSkipHydration.current = false;
+      return;
+    }
+
     const checks = {};
     const reasons = {};
     const notes = {};
@@ -379,6 +386,25 @@ export default function App() {
         [memberId]: ""
       }));
     }
+  }
+
+  // CHAGUA WOTE WALIOHUDHURIA
+  function selectAllAttendance() {
+    const checks = {};
+    const reasons = {};
+    const notes = {};
+
+    (rows.members || [])
+      .filter(member => member.is_active === true)
+      .forEach(member => {
+        checks[member.id] = true;
+        reasons[member.id] = "";
+        notes[member.id] = "";
+      });
+
+    setAttendanceChecks(checks);
+    setAttendanceReasons(reasons);
+    setAttendanceNotes(notes);
   }
 
   async function login(e) {
@@ -698,7 +724,6 @@ export default function App() {
       return;
     }
 
-    // THIBITISHA KILA ASIYEKUWEPO ANA SABABU
     const missingReason = members.find(member => {
       if (attendanceChecks[member.id] === true) return false;
       const reason = attendanceReasons[member.id];
@@ -793,7 +818,25 @@ export default function App() {
       return;
     }
 
+    // Zuia mfumo kurudisha tiki za mahudhurio yaliyohifadhiwa.
+    attendanceSkipHydration.current = true;
+
+    const clearedChecks = {};
+    const clearedReasons = {};
+    const clearedNotes = {};
+
+    members.forEach(member => {
+      clearedChecks[member.id] = false;
+      clearedReasons[member.id] = "";
+      clearedNotes[member.id] = "";
+    });
+
+    setAttendanceChecks(clearedChecks);
+    setAttendanceReasons(clearedReasons);
+    setAttendanceNotes(clearedNotes);
+
     alert("Mahudhurio na sababu za kutokuwepo zimehifadhiwa kikamilifu.");
+
     await loadData();
   }
 
@@ -893,7 +936,6 @@ export default function App() {
         console.error("Hitilafu ya kutuma SMS:", error);
       }
 
-      // HISTORIA INAANDIKWA BAADA YA JARIBIO LA KUTUMA
       const { error: historyError } = await supabase
         .from("sms_history")
         .insert({
@@ -1271,7 +1313,7 @@ export default function App() {
     );
   }
 
-  // RIPOTI ZA MAHUDHURIO, PAMOJA NA SABABU ZA KUTOKUWEPO
+  // RIPOTI ZA MAHUDHURIO
   function getAttendanceReportSections() {
     const attendance = rows.attendance || [];
     const members = rows.members || [];
@@ -1315,44 +1357,42 @@ export default function App() {
           : "0%"
       ]);
 
-    const sessions = [...new Set(
-      attendance
-        .filter(item => item.service_date <= today)
-        .map(item => item.service_date + "|" + item.service_type)
-    )];
+    // Hesabu mahudhurio ya kila mshirika katika rekodi zote.
+    const memberAttendanceCounts = members.map(member => {
+      const attendedCount = attendance.filter(item =>
+        item.member_id === member.id &&
+        item.attended === true &&
+        item.service_date <= today
+      ).length;
 
-    const individualRows = [...members]
+      return {
+        member,
+        attendedCount
+      };
+    });
+
+    // Idadi kubwa zaidi ya mahudhurio ya mshirika yeyote.
+    const maxAttendedCount = Math.max(
+      0,
+      ...memberAttendanceCounts.map(item => item.attendedCount)
+    );
+
+    const individualRows = memberAttendanceCounts
       .sort((a, b) =>
-        (a.full_name || "").localeCompare(b.full_name || "")
+        (a.member.full_name || "").localeCompare(b.member.full_name || "")
       )
-      .map((member, index) => {
-        const joinedOn = member.joined_on || "0000-00-00";
-        const expectedSessions = sessions.filter(key => {
-          const date = key.split("|")[0];
-          return date >= joinedOn;
-        });
-        const expectedKeys = new Set(expectedSessions);
-
-        const memberRecords = attendance.filter(item =>
-          item.member_id === member.id &&
-          expectedKeys.has(item.service_date + "|" + item.service_type)
-        );
-
-        const attendedCount = memberRecords.filter(
-          item => item.attended === true
-        ).length;
-        const expectedCount = expectedSessions.length;
-        const percentage = expectedCount
-          ? Math.round((attendedCount / expectedCount) * 100)
+      .map((item, index) => {
+        const percentage = maxAttendedCount
+          ? (item.attendedCount / maxAttendedCount) * 100
           : 0;
 
         return [
           index + 1,
-          member.full_name || "—",
-          member.member_number || "—",
-          attendedCount,
-          expectedCount,
-          percentage + "%"
+          item.member.full_name || "—",
+          item.member.member_number || "—",
+          item.attendedCount,
+          maxAttendedCount,
+          percentage.toFixed(1) + "%"
         ];
       });
 
@@ -1386,8 +1426,8 @@ export default function App() {
       makeSection(
         "MUHTASARI WA MAHUDHURIO KWA KILA MSHIRIKA",
         [
-          "Na.", "Jina", "Namba", "Amehudhuria",
-          "Ibada zilizorekodiwa", "Asilimia"
+          "Na.", "Jina", "Namba", "Mahudhurio yake",
+          "Mahudhurio ya juu zaidi", "Asilimia"
         ],
         individualRows
       ),
@@ -1500,23 +1540,26 @@ export default function App() {
         (b.service_date || "").localeCompare(a.service_date || "")
       );
 
-    const joinedOn = member.joined_on || "0000-00-00";
+    // Jumla ya mahudhurio ya mshirika aliyehudhuria mara nyingi zaidi.
+    const allMembers = rows.members || [];
+    const allAttendance = rows.attendance || [];
 
-    const sessions = new Set(
-      (rows.attendance || [])
-        .filter(item =>
-          item.service_date >= joinedOn &&
-          item.service_date <= today
-        )
-        .map(item => item.service_date + "|" + item.service_type)
-    );
+    const attendanceCounts = allMembers.map(item => {
+      return allAttendance.filter(record =>
+        record.member_id === item.id &&
+        record.attended === true &&
+        record.service_date <= today
+      ).length;
+    });
+
+    const maxAttendedCount = Math.max(0, ...attendanceCounts);
 
     const attendedCount = attendance.filter(
       item => item.attended === true
     ).length;
-    const expectedCount = sessions.size;
-    const percentage = expectedCount
-      ? Math.round((attendedCount / expectedCount) * 100)
+
+    const percentage = maxAttendedCount
+      ? (attendedCount / maxAttendedCount) * 100
       : 0;
 
     const reportRows = attendance.map((item, index) => [
@@ -1534,8 +1577,8 @@ export default function App() {
         "Jina: " + member.full_name +
         " | Namba: " + (member.member_number || "—") +
         " | Amehudhuria: " + attendedCount +
-        " kati ya ibada " + expectedCount +
-        " | Asilimia: " + percentage + "%",
+        " kati ya " + maxAttendedCount +
+        " | Asilimia: " + percentage.toFixed(1) + "%",
       sections: [
         makeSection(
           "MAHUDHURIO YA MSHIRIKA",
@@ -1562,6 +1605,9 @@ export default function App() {
     ).length;
 
     const absentCount = members.length - presentCount;
+
+    const allSelected =
+      members.length > 0 && presentCount === members.length;
 
     return (
       <div className="attendance-page">
@@ -1608,6 +1654,22 @@ export default function App() {
           Weka tiki kwa aliyefika ibadani. Kwa ambaye hakufika,
           ondoa tiki kisha chagua sababu ya kutokuwepo.
         </p>
+
+        <button
+          type="button"
+          onClick={selectAllAttendance}
+          disabled={!members.length || attendanceSaving || allSelected}
+          style={{
+            width: "100%",
+            minHeight: "48px",
+            marginBottom: "12px",
+            background: "#15803d",
+            color: "#ffffff",
+            fontWeight: "bold"
+          }}
+        >
+          {allSelected ? "WOTE WAMECHAGULIWA" : "CHAGUA WOTE WALIOHUDHURIA"}
+        </button>
 
         <div className="record-list">
           {members.map((member, index) => {
